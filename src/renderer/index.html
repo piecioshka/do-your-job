@@ -8,6 +8,10 @@
     />
     <title>Do Your Job</title>
     <link rel="stylesheet" href="styles.css" />
+    <script src="dom.js" defer></script>
+    <script src="commands.js" defer></script>
+    <script src="command-edit.js" defer></script>
+    <script src="history.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -15,24 +19,35 @@
       <h1 class="topbar-logo">Do Your Job</h1>
       <span class="topbar-version" id="app-version" title="Version"></span>
       <nav class="topbar-nav">
-        <a class="topbar-link" href="#/" data-route="home">Home</a>
+        <a class="topbar-link" href="#/commands" data-route="commands">Commands</a>
+        <a class="topbar-link" href="#/history" data-route="history">History</a>
         <a class="topbar-link" href="#/settings" data-route="settings">Settings</a>
       </nav>
     </header>
 
-    <main class="page" id="page-home" data-page="home">
-      <h2 class="page-title">Home</h2>
-      <p class="muted">TODO: the main view of the app.</p>
-    </main>
+    <main class="page" id="page-commands" data-page="commands"></main>
+    <main class="page" id="page-command-edit" data-page="command-edit" hidden></main>
+    <main class="page" id="page-history" data-page="history" hidden></main>
+    <main class="page" id="page-history-detail" data-page="history-detail" hidden></main>
 
     <main class="page" id="page-settings" data-page="settings" hidden>
       <h2 class="page-title">Settings</h2>
 
-      <!-- App-specific settings go here, above Data, Uninstall and About. -->
+      <section class="settings-section" id="settings-general">
+        <h3 class="settings-heading">General</h3>
+        <label class="check">
+          <input type="checkbox" id="login-item" />
+          <span>Open at login</span>
+        </label>
+        <p class="muted settings-note" id="login-item-note" hidden>Available in the installed app only.</p>
+      </section>
 
       <section class="settings-section" id="settings-data">
         <h3 class="settings-heading">Data</h3>
-        <p class="muted">Everything stays on this computer, in the folders below.</p>
+        <p class="muted">
+          Everything stays on this computer, in plain JSON files and the folders below. The data folder holds your
+          commands, run history and run output.
+        </p>
         <ul class="locations" id="locations"></ul>
       </section>
 

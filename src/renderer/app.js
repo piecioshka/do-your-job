@@ -1,7 +1,5 @@
 "use strict";
 
-const ROUTES = ["home", "settings"];
-
 /** A desktop app is not a web page: Tab does not move between controls. */
 function disableTabNavigation() {
   document.addEventListener("keydown", (event) => {
@@ -11,27 +9,52 @@ function disableTabNavigation() {
   });
 }
 
-function currentRoute() {
-  const route = location.hash.replace(/^#\/?/, "");
-  return ROUTES.includes(route) ? route : "home";
+/** `#/commands/<id>` becomes `{ page: "command-edit", nav: "commands", id }`. */
+function parseRoute() {
+  const [first, second] = location.hash.replace(/^#\/?/, "").split("/");
+  if (first === "settings") return { page: "settings", nav: "settings" };
+  if (first === "history") {
+    return second ? { page: "history-detail", nav: "history", id: second } : { page: "history", nav: "history" };
+  }
+  if (first === "commands" && second) {
+    return { page: "command-edit", nav: "commands", id: second === "new" ? null : second };
+  }
+  return { page: "commands", nav: "commands" };
+}
+
+let route = parseRoute();
+let editView = null;
+
+function pageElement() {
+  return document.querySelector(`[data-page="${route.page}"]`);
+}
+
+function showRoute() {
+  for (const page of document.querySelectorAll("[data-page]")) {
+    page.hidden = page.dataset.page !== route.page;
+  }
+  for (const link of document.querySelectorAll("[data-route]")) {
+    const active = link.dataset.route === route.nav;
+    link.classList.toggle("is-active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+
+async function renderPage() {
+  const page = pageElement();
+  editView = null;
+  if (route.page === "commands") await window.views.renderCommands(page);
+  else if (route.page === "command-edit") editView = await window.views.renderCommandEdit(page, route.id);
+  else if (route.page === "history") await window.views.renderHistory(page);
+  else if (route.page === "history-detail") await window.views.renderHistoryDetail(page, route.id);
+  else if (route.page === "settings") await renderSettings();
 }
 
 function render() {
-  const route = currentRoute();
-  for (const page of document.querySelectorAll("[data-page]")) {
-    page.hidden = page.dataset.page !== route;
-  }
-  for (const link of document.querySelectorAll("[data-route]")) {
-    link.classList.toggle("is-active", link.dataset.route === route);
-    if (link.dataset.route === route) {
-      link.setAttribute("aria-current", "page");
-    } else {
-      link.removeAttribute("aria-current");
-    }
-  }
-  if (route === "settings") {
-    renderLocations();
-  }
+  route = parseRoute();
+  showRoute();
+  renderPage();
 }
 
 function locationRow({ path, display }) {
@@ -56,6 +79,18 @@ async function renderLocations() {
   list.replaceChildren(...rows);
 }
 
+async function renderLoginItem(available) {
+  const checkbox = document.getElementById("login-item");
+  document.getElementById("login-item-note").hidden = available;
+  checkbox.disabled = !available;
+  checkbox.checked = available ? await window.app.loginItem.get() : false;
+}
+
+async function renderSettings() {
+  const info = await window.app.info();
+  await Promise.all([renderLocations(), renderLoginItem(info.canUninstall)]);
+}
+
 async function renderInfo() {
   const info = await window.app.info();
   // The version always carries the `v` prefix, in the top bar and in About.
@@ -71,5 +106,15 @@ async function renderInfo() {
 
 disableTabNavigation();
 window.addEventListener("hashchange", render);
+document.getElementById("login-item").addEventListener("change", async (event) => {
+  event.target.checked = await window.app.loginItem.set(event.target.checked);
+});
+window.app.commands.onChanged(() => {
+  if (route.page === "commands") renderPage();
+  else if (route.page === "command-edit") editView?.refresh();
+});
+window.app.history.onChanged(() => {
+  if (route.page === "history") renderPage();
+});
 render();
 renderInfo();

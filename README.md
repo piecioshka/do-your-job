@@ -6,7 +6,7 @@
 
 **Runs your saved commands from the macOS menu bar.**
 
-Save the commands you run again and again, then start them from the tray icon with one click.
+Save the commands you run again and again, then start them from the tray icon with one click, no Terminal needed.
 
 <!-- prettier-ignore-start -->
 [![github-ci](https://github.com/piecioshka/do-your-job/actions/workflows/ci.yml/badge.svg)](https://github.com/piecioshka/do-your-job/actions/workflows/ci.yml)
@@ -18,30 +18,20 @@ Save the commands you run again and again, then start them from the tray icon wi
 
 </div>
 
-<!-- ![TODO: hero screenshot](./screenshots/hero.png) -->
-
-<!--
-Section order (all desktop apps follow it):
-1. Why Do Your Job? 💡 (optional)
-2. How it works 🔍 (optional)
-3. Features ✨
-4. Screenshots 📸 (optional)
-5. App-specific sections, e.g. Muscle memory included 🎹 (optional)
-6. Requirements 💻
-7. Installation 📦 with "Opening on macOS"
-8. After-install sections, e.g. Usage 🖱️, Permissions 🔐, Good to know 📝 (optional)
-9. Contributing 🛠️
-10. License 📄
-Badges: CI, release workflow, version (github/v/release for public repos with releases,
-a static badge otherwise), platforms, framework, app-specific ones, MIT license.
--->
-
 ## Features ✨
 
-- ▶️ Run saved commands from the menu bar _(more coming soon)_
-- 🗂️ Settings that list every place the app keeps files on disk, each with _Show in Finder_
-- 🗑️ Uninstall from the settings: moves the app and all its data to the Trash _(in one dated folder)_
-- 🏷️ Version (`v0.1.0`) and build always visible _(top bar and About)_
+- ▶️ One click in the menu bar runs a saved command _(no Terminal window)_
+- 🧰 Many runtimes _(bash, zsh, sh, fish, AppleScript, JavaScript for Automation, python3, node, or your own interpreter)_
+- 🔐 Run as administrator _(the native macOS password dialog, the password is never stored)_
+- 🛑 Stop a running command from the tray _(also admin ones, with one more password prompt)_
+- 🧭 Your login shell's `PATH` _(Homebrew tools work, even though the app starts without it)_
+- 🔔 Notification when a run ends _(name, result and the last line of output)_
+- 📜 History of the last 50 runs _(full stdout and stderr, exit code and duration)_
+- ✏️ Add, edit, reorder and delete commands in a window _(no config files)_
+- 🚀 Open at login _(on by default)_
+- 🗂️ Settings that list every place the app keeps files on disk _(each with Show in Finder)_
+- 🗑️ Uninstall from the settings _(moves the app and all its data to the Trash in one dated folder)_
+- 🏷️ Version and build always visible _(top bar and About)_
 
 ## Requirements 💻
 

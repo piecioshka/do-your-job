@@ -8,9 +8,21 @@ const TRAFFIC_LIGHT_X = 14;
 let window = null;
 let quitting = false;
 
-app.on("before-quit", () => {
+/** Called once a quit really proceeds, so closing the window stops hiding it. */
+function markQuitting() {
   quitting = true;
-});
+}
+
+function syncDock() {
+  if (headless) return;
+  if (window?.isVisible()) app.dock?.show();
+  else app.dock?.hide();
+}
+
+/** Sends an event to the renderer, if the window exists. */
+function broadcast(channel) {
+  if (window && !window.isDestroyed()) window.webContents.send(channel);
+}
 
 function createWindow() {
   window = new BrowserWindow({
@@ -41,8 +53,11 @@ function createWindow() {
       window.hide();
     }
   });
+  window.on("hide", syncDock);
+  window.on("show", syncDock);
   window.on("closed", () => {
     window = null;
+    syncDock();
   });
   return window;
 }
@@ -58,9 +73,10 @@ function showWindow(route) {
     target.webContents.executeJavaScript(`location.hash = ${JSON.stringify(`#/${route}`)}`);
   }
   if (!headless) {
+    app.dock?.show();
     target.show();
     target.focus();
   }
 }
 
-module.exports = { createWindow, getWindow, showWindow };
+module.exports = { broadcast, createWindow, getWindow, markQuitting, showWindow };

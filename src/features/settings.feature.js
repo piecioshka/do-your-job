@@ -6,6 +6,8 @@ const path = require("node:path");
 const { app, dialog, ipcMain, shell } = require("electron");
 const { appName, bundleId, dataDir } = require("../config");
 const { getWindow } = require("./window.feature");
+const { allowQuit } = require("./quit.feature");
+const { removeLoginItem } = require("./login-item.feature");
 const {
   appLocations,
   bundlePath,
@@ -82,7 +84,7 @@ async function trashTogether(targets) {
  * Chromium writes into the data folder once more while quitting, so a
  * detached shell removes what reappears there after the app exits.
  */
-async function uninstall() {
+async function uninstall(runner) {
   const bundle = bundlePath(app.getPath("exe"));
   if (!app.isPackaged || !bundle) {
     throw new Error("Only the packaged app can uninstall itself");
@@ -98,7 +100,11 @@ async function uninstall() {
   if (response !== 0) {
     return false;
   }
+  if (!(await runner.stopAll())) {
+    return false;
+  }
   const options = targetOptions(bundle);
+  removeLoginItem();
   await trashTogether(uninstallTargets(options).filter((target) => existsSync(target)));
   const cleanup = spawn(
     "/bin/sh",
@@ -112,15 +118,16 @@ async function uninstall() {
     { detached: true, stdio: "ignore" },
   );
   cleanup.unref();
+  allowQuit();
   app.quit();
   return true;
 }
 
-function registerSettings() {
+function registerSettings(runner) {
   ipcMain.handle("app:info", () => appInfo());
   ipcMain.handle("app:locations", () => locations());
   ipcMain.handle("app:reveal-location", (_event, target) => revealLocation(target));
-  ipcMain.handle("app:uninstall", () => uninstall());
+  ipcMain.handle("app:uninstall", () => uninstall(runner));
 }
 
 module.exports = { registerSettings };

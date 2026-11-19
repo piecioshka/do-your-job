@@ -61,7 +61,7 @@ class Runner extends EventEmitter {
     let finish;
     entry.done = new Promise((resolve) => (finish = resolve));
     this.entries.set(cmd.id, entry);
-    this.emit("change");
+    this.safeEmit("change");
 
     const runId = crypto.randomUUID();
     const startedAt = new Date().toISOString();
@@ -85,30 +85,42 @@ class Runner extends EventEmitter {
           exitCode,
         };
         result = { run, stdout: capOutput(stdout), stderr: capOutput(stderr) };
-        this.emit("finished", result);
       }
-      this.emit("change");
       finish();
+      if (result) this.safeEmit("finished", result);
+      this.safeEmit("change");
       return result;
     };
 
+    let outcome;
     try {
       fs.writeFileSync(scriptFile, cmd.script, { mode: 0o600 });
       const env = await this.getEnv();
-      if (entry.stopRequested)
-        return end({ status: "stopped", exitCode: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) });
-      const { command, args } = invocation(cmd, scriptFile);
-      const outcome = entry.admin
-        ? await this.runAdmin(entry, { command, args, env, runId, files, scriptFile })
-        : await this.runNormal(entry, { command, args, env });
-      return end(outcome);
+      if (entry.stopRequested) {
+        outcome = { status: "stopped", exitCode: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+      } else {
+        const { command, args } = invocation(cmd, scriptFile);
+        outcome = entry.admin
+          ? await this.runAdmin(entry, { command, args, env, runId, files, scriptFile })
+          : await this.runNormal(entry, { command, args, env });
+      }
     } catch (error) {
-      return end({
+      outcome = {
         status: "failed",
         exitCode: null,
         stdout: Buffer.alloc(0),
         stderr: Buffer.from(String(error.message)),
-      });
+      };
+    }
+    return end(outcome);
+  }
+
+  /** A failing listener must never break the run bookkeeping. */
+  safeEmit(event, payload) {
+    try {
+      this.emit(event, payload);
+    } catch (error) {
+      console.error(`Runner "${event}" listener failed:`, error);
     }
   }
 

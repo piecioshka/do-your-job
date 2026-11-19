@@ -1,36 +1,37 @@
 const { Notification } = require("electron");
 const { notifyIconPath } = require("../config");
+const { lastLine, notificationBody } = require("./history.helper");
 
-function notify(settings) {
+// Electron drops click events of a notification that was garbage collected.
+const MAX_ALIVE = 50;
+const alive = new Set();
+
+/** Notification for a finished run; clicking it calls `onClick`. */
+function notifyRun({ run, stdout, stderr }, onClick) {
   try {
-    if (Notification.isSupported()) {
-      const notifier = new Notification(settings);
-      notifier.show();
-    } else {
-      console.warn("Notification are not supported");
+    if (!Notification.isSupported()) {
+      console.warn("Notifications are not supported");
+      return;
     }
+    const notification = new Notification({
+      title: run.commandName,
+      body: notificationBody(run, lastLine(stdout || stderr)),
+      icon: notifyIconPath,
+      silent: true,
+    });
+    const release = () => alive.delete(notification);
+    notification.on("click", () => {
+      release();
+      onClick();
+    });
+    notification.on("close", release);
+    notification.on("failed", release);
+    alive.add(notification);
+    if (alive.size > MAX_ALIVE) alive.delete(alive.values().next().value);
+    notification.show();
   } catch (err) {
     console.error(err);
   }
 }
 
-module.exports = {
-  connect() {
-    const settings = {
-      title: "fake-title",
-      body: "fake-body",
-      sound: "Hero",
-      icon: notifyIconPath,
-    };
-    notify(settings);
-  },
-  disconnect() {
-    const settings = {
-      title: "fake-title",
-      body: "fake-body",
-      sound: "Ping",
-      icon: notifyIconPath,
-    };
-    notify(settings);
-  },
-};
+module.exports = { notifyRun };

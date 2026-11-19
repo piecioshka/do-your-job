@@ -38,8 +38,10 @@ function validateCommand(cmd) {
   return errors;
 }
 
+const SUDO_PATTERN = /(^|[\s;&|(])sudo(\s|$)/m;
+
 function needsSudoHint(script, runAsAdmin) {
-  return !runAsAdmin && /(^|[\s;&|(])sudo(\s|$)/m.test(script);
+  return !runAsAdmin && SUDO_PATTERN.test(script);
 }
 
-module.exports = { RUNTIMES, SUDO_HINT, normalizeCommand, validateCommand, needsSudoHint };
+module.exports = { RUNTIMES, SUDO_HINT, SUDO_PATTERN, normalizeCommand, validateCommand, needsSudoHint };

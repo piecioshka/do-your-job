@@ -200,3 +200,23 @@ test("stopAll resolves true when an admin run never gets a pid", async () => {
   assert.equal(await admin, null);
   assert.equal(runner.isRunning("a"), false);
 });
+
+test("a throwing finished listener does not break bookkeeping", async () => {
+  const runner = makeRunner();
+  const originalError = console.error;
+  console.error = () => {};
+  let finishedCount = 0;
+  runner.on("finished", () => {
+    finishedCount += 1;
+    throw new Error("listener boom");
+  });
+  try {
+    const result = await runner.run(cmd("a", "echo hi"));
+    assert.equal(result.run.status, "done");
+    assert.equal(finishedCount, 1);
+    assert.equal(runner.isRunning("a"), false);
+    assert.equal(await runner.stopAll(), true);
+  } finally {
+    console.error = originalError;
+  }
+});

@@ -3,7 +3,7 @@
   productName: "Do Your Job",
   copyright: "Copyright © 2026 Piotr Kowalski <piecioshka@gmail.com>",
   asar: true,
-  files: ["index.js", "src/**/*", "icons/**/*", "package.json"],
+  files: ["index.js", "src/**/*", "icons/**/*", "!icons/src/**", "package.json"],
   mac: {
     target: ["dmg", "zip"],
     icon: "./icons/app-icon.png",

@@ -1,0 +1,37 @@
+{
+  "private": true,
+  "name": "do-your-job",
+  "description": "Runs your saved commands from the macOS menu bar.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": {
+    "name": "Piotr Kowalski",
+    "email": "piecioshka@gmail.com",
+    "url": "https://piecioshka.pl/"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dev": "nodemon",
+    "test": "node --test \"test/**/*.test.js\"",
+    "predist": "node scripts/build-info.js",
+    "dist": "electron-builder --mac",
+    "install:app": "./scripts/install-app.sh",
+    "ci": "npm run format:check && npm test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "electron": "^45.3.1",
+    "electron-builder": "^26.18.0",
+    "electron-reload": "^2.0.0-alpha.1",
+    "husky": "^9.1.7",
+    "nodemon": "^3.1.4",
+    "prettier": "^3.9.10"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:piecioshka/do-your-job.git"
+  },
+  "main": "index.js"
+}

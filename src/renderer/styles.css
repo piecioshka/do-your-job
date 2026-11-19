@@ -1,0 +1,187 @@
+:root {
+  color-scheme: light dark;
+  --topbar-height: 40px;
+  --traffic-lights-width: 80px;
+  --control-height: 28px;
+  --bg: #ffffff;
+  --bg-topbar: #f3f3f5;
+  --fg: #1d1d1f;
+  --muted: #6e6e73;
+  --border: #d2d2d7;
+  --accent: #0a66d8;
+  --danger: #c4271c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e1e20;
+    --bg-topbar: #2a2a2d;
+    --fg: #f5f5f7;
+    --muted: #a1a1a6;
+    --border: #3a3a3d;
+    --accent: #4c9bff;
+    --danger: #ff6b5e;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font:
+    13px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    "Helvetica Neue",
+    sans-serif;
+  user-select: none;
+}
+
+/* A desktop app shows no focus rings after a click; fields would show focus
+   with their border color. */
+:focus,
+:focus-visible {
+  outline: none;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* Top bar: the same 40 px bar on every page, draggable like a title bar. */
+.topbar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--topbar-height);
+  padding: 0 12px 0 var(--traffic-lights-width);
+  background: var(--bg-topbar);
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag;
+}
+
+.topbar-logo {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.topbar-version {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.topbar-nav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+}
+
+.topbar-link {
+  padding: 4px 10px;
+  border-radius: 6px;
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.topbar-link.is-active {
+  background: var(--border);
+}
+
+/* Pages */
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 24px 32px;
+}
+
+.page-title {
+  margin: 0 0 16px;
+  font-size: 20px;
+}
+
+.settings-section {
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+
+.settings-heading {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.settings-note {
+  margin: 8px 0 0;
+}
+
+.locations {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.location {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.location-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  user-select: text;
+}
+
+.about {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+}
+
+.about-label {
+  color: var(--muted);
+}
+
+.about-value {
+  margin: 0;
+  user-select: text;
+}
+
+/* Controls */
+.button {
+  flex-shrink: 0;
+  height: var(--control-height);
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+}
+
+.button:disabled {
+  opacity: 0.5;
+}
+
+.button-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}

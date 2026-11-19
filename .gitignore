@@ -1,0 +1,8 @@
+node_modules/
+npm-debug.log
+
+dist/
+tmp/
+.superpowers/
+
+src/build-info.json

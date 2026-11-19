@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+    />
+    <title>Do Your Job</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <h1 class="topbar-logo">Do Your Job</h1>
+      <span class="topbar-version" id="app-version" title="Version"></span>
+      <nav class="topbar-nav">
+        <a class="topbar-link" href="#/" data-route="home">Home</a>
+        <a class="topbar-link" href="#/settings" data-route="settings">Settings</a>
+      </nav>
+    </header>
+
+    <main class="page" id="page-home" data-page="home">
+      <h2 class="page-title">Home</h2>
+      <p class="muted">TODO: the main view of the app.</p>
+    </main>
+
+    <main class="page" id="page-settings" data-page="settings" hidden>
+      <h2 class="page-title">Settings</h2>
+
+      <!-- App-specific settings go here, above Data, Uninstall and About. -->
+
+      <section class="settings-section" id="settings-data">
+        <h3 class="settings-heading">Data</h3>
+        <p class="muted">Everything stays on this computer, in the folders below.</p>
+        <ul class="locations" id="locations"></ul>
+      </section>
+
+      <section class="settings-section" id="settings-uninstall">
+        <h3 class="settings-heading">Uninstall</h3>
+        <p class="muted">
+          Moves the app with its data, settings and caches to the Trash, in one dated folder, and quits.
+        </p>
+        <button class="button button-danger" id="uninstall" type="button">Uninstall…</button>
+        <p class="muted settings-note" id="uninstall-note" hidden>Available in the installed app only.</p>
+      </section>
+
+      <section class="settings-section" id="settings-about">
+        <h3 class="settings-heading">About</h3>
+        <dl class="about">
+          <dt class="about-label">Version</dt>
+          <dd class="about-value" id="about-version"></dd>
+          <dt class="about-label">Build</dt>
+          <dd class="about-value" id="about-build"></dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

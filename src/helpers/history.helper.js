@@ -18,11 +18,17 @@ function lastLine(text) {
   return line.length > MAX_LAST_LINE ? `${line.slice(0, MAX_LAST_LINE - 1)}…` : line;
 }
 
+/** `Failed (exit 2)`, `Failed (signal SIGSEGV)` or plain `Failed` (the command could not start). */
+function failedLabel(run) {
+  if (run.exitCode !== null && run.exitCode !== undefined) return `Failed (exit ${run.exitCode})`;
+  return run.signal ? `Failed (signal ${run.signal})` : "Failed";
+}
+
 function notificationBody(run, last) {
   let head = "Stopped";
   if (run.status === "done") head = "Done";
-  else if (run.status === "failed") head = `Failed (exit ${run.exitCode})`;
+  else if (run.status === "failed") head = failedLabel(run);
   return last ? `${head}\n${last}` : head;
 }
 
-module.exports = { MAX_RUNS, MAX_OUTPUT_BYTES, trimHistory, capOutput, lastLine, notificationBody };
+module.exports = { MAX_RUNS, MAX_OUTPUT_BYTES, trimHistory, capOutput, lastLine, failedLabel, notificationBody };

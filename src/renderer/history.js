@@ -6,7 +6,8 @@
   function resultLabel(run) {
     if (run.status === "done") return "Done";
     if (run.status === "stopped") return "Stopped";
-    return run.exitCode === null ? "Failed" : `Failed (exit ${run.exitCode})`;
+    if (run.exitCode !== null && run.exitCode !== undefined) return `Failed (exit ${run.exitCode})`;
+    return run.signal ? `Failed (signal ${run.signal})` : "Failed";
   }
 
   function resultCell(run) {

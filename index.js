@@ -25,9 +25,9 @@ const { readLoginEnv } = require("./src/helpers/shell-env.helper");
 const { trayMenuItems } = require("./src/helpers/tray-menu.helper");
 const { notifyRun } = require("./src/helpers/notification.helper");
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
-}
+// A second copy exits at once; the first one shows its window (`second-instance`).
+const isFirstInstance = app.requestSingleInstanceLock();
+if (!isFirstInstance) app.exit(0);
 
 async function main() {
   app.dock?.hide();
@@ -76,6 +76,8 @@ async function main() {
   }
 }
 
-app.on("second-instance", () => showWindow());
-app.on("activate", () => showWindow());
-app.on("ready", main);
+if (isFirstInstance) {
+  app.on("second-instance", () => showWindow());
+  app.on("activate", () => showWindow());
+  app.on("ready", main);
+}

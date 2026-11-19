@@ -4,30 +4,96 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { capOutput } = require("../helpers/history.helper");
+const { MAX_OUTPUT_BYTES, capOutput } = require("../helpers/history.helper");
 const { invocation, scriptExtension } = require("../helpers/runtimes.helper");
-const { adminWrapper, adminKill, osascriptArgs, isAdminCancel } = require("../helpers/admin.helper");
+const {
+  ADMIN_BASE_DIR,
+  adminRunDir,
+  adminWrapper,
+  adminKill,
+  osascriptArgs,
+  isAdminCancel,
+} = require("../helpers/admin.helper");
 
 const KILL_AFTER_MS = 3000;
 const PID_POLL_MS = 50;
 const PID_WAIT_MS = 2000;
+// One byte over the cap, so capOutput still knows the output was cut.
+const OUTPUT_LIMIT = MAX_OUTPUT_BYTES + 1;
+const SMALL_FILE_LIMIT = 64;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const empty = () => Buffer.alloc(0);
 
 function defaultSpawnAdmin(args) {
   return spawn("/usr/bin/osascript", args);
 }
 
-function readText(file) {
+/** Collects at most `limit` bytes of a stream and drops the rest. */
+function boundedCollector(limit = OUTPUT_LIMIT) {
+  const chunks = [];
+  let size = 0;
+  return {
+    push(chunk) {
+      if (size >= limit) return;
+      const part = chunk.length > limit - size ? Buffer.from(chunk.subarray(0, limit - size)) : chunk;
+      chunks.push(part);
+      size += part.length;
+    },
+    buffer: () => Buffer.concat(chunks),
+  };
+}
+
+/** Reads at most `limit` bytes of a file; a missing file reads as empty. */
+function readHead(file, limit = OUTPUT_LIMIT) {
+  let fd;
   try {
-    return fs.readFileSync(file);
+    fd = fs.openSync(file, "r");
+    const buffer = Buffer.alloc(limit);
+    let size = 0;
+    while (size < limit) {
+      const read = fs.readSync(fd, buffer, size, limit - size, null);
+      if (read === 0) break;
+      size += read;
+    }
+    return buffer.subarray(0, size);
   } catch {
-    return Buffer.alloc(0);
+    return empty();
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
 }
 
-function removeFiles(files) {
-  for (const file of files) fs.rmSync(file, { force: true });
+/** True for a real directory (not a symlink) owned by `uid`. */
+function isDirOwnedBy(dir, uid) {
+  try {
+    const stat = fs.lstatSync(dir);
+    return stat.isDirectory() && stat.uid === uid;
+  } catch {
+    return false;
+  }
+}
+
+/** True for a regular file (not a symlink) owned by `uid`. */
+function isFileOwnedBy(file, uid) {
+  try {
+    const stat = fs.lstatSync(file);
+    return stat.isFile() && stat.uid === uid;
+  } catch {
+    return false;
+  }
+}
+
+/** Removes what earlier sessions left behind (a crash between writing and deleting a script). */
+function removeLeftovers(dir, startedAt) {
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name);
+    try {
+      if (fs.lstatSync(file).mtimeMs < startedAt) fs.rmSync(file, { recursive: true, force: true });
+    } catch (error) {
+      console.error("Could not remove a leftover run file:", error);
+    }
+  }
 }
 
 function waitForClose(child) {
@@ -38,13 +104,29 @@ function waitForClose(child) {
 }
 
 class Runner extends EventEmitter {
-  constructor({ tempDir, getEnv, spawnAdmin = defaultSpawnAdmin }) {
+  /**
+   * `adminBaseDir` and `adminOwnerUid` (who owns a per-run admin dir while it runs: root) are test seams.
+   * `startedAt` is the app start; temp files older than it are leftovers.
+   */
+  constructor({
+    tempDir,
+    getEnv,
+    spawnAdmin = defaultSpawnAdmin,
+    adminBaseDir = ADMIN_BASE_DIR,
+    adminOwnerUid = 0,
+    uid = os.userInfo().uid,
+    startedAt = Date.now() - process.uptime() * 1000,
+  }) {
     super();
     this.tempDir = tempDir;
     this.getEnv = getEnv;
     this.spawnAdmin = spawnAdmin;
+    this.adminBaseDir = adminBaseDir;
+    this.adminOwnerUid = adminOwnerUid;
+    this.uid = uid;
     this.entries = new Map();
     fs.mkdirSync(tempDir, { recursive: true });
+    removeLeftovers(tempDir, startedAt);
   }
 
   isRunning(commandId) {
@@ -66,27 +148,32 @@ class Runner extends EventEmitter {
     const runId = crypto.randomUUID();
     const startedAt = new Date().toISOString();
     const startTime = Date.now();
-    const scriptFile = path.join(this.tempDir, runId + scriptExtension(cmd.runtime));
-    const files = [scriptFile];
+    const cleanups = [];
 
     const end = (outcome) => {
-      removeFiles(files);
-      this.entries.delete(cmd.id);
       let result = null;
-      if (outcome) {
-        const { status, exitCode, stdout, stderr } = outcome;
-        const run = {
-          id: runId,
-          commandId: cmd.id,
-          commandName: cmd.name,
-          startedAt,
-          durationMs: Date.now() - startTime,
-          status,
-          exitCode,
-        };
-        result = { run, stdout: capOutput(stdout), stderr: capOutput(stderr) };
+      try {
+        for (const cleanup of cleanups) cleanup();
+        if (outcome) {
+          const { status, exitCode, signal = null, stdout, stderr } = outcome;
+          const run = {
+            id: runId,
+            commandId: cmd.id,
+            commandName: cmd.name,
+            startedAt,
+            durationMs: Date.now() - startTime,
+            status,
+            exitCode,
+            signal,
+          };
+          result = { run, stdout: capOutput(stdout), stderr: capOutput(stderr) };
+        }
+      } catch (error) {
+        console.error("Could not finish the run:", error);
+      } finally {
+        this.entries.delete(cmd.id);
+        finish();
       }
-      finish();
       if (result) this.safeEmit("finished", result);
       this.safeEmit("change");
       return result;
@@ -94,23 +181,16 @@ class Runner extends EventEmitter {
 
     let outcome;
     try {
-      fs.writeFileSync(scriptFile, cmd.script, { mode: 0o600 });
       const env = await this.getEnv();
       if (entry.stopRequested) {
-        outcome = { status: "stopped", exitCode: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+        outcome = { status: "stopped", exitCode: null, stdout: empty(), stderr: empty() };
+      } else if (entry.admin) {
+        outcome = await this.runAdmin(entry, { cmd, env, runId, cleanups });
       } else {
-        const { command, args } = invocation(cmd, scriptFile);
-        outcome = entry.admin
-          ? await this.runAdmin(entry, { command, args, env, runId, files, scriptFile })
-          : await this.runNormal(entry, { command, args, env });
+        outcome = await this.runNormal(entry, { cmd, env, runId, cleanups });
       }
     } catch (error) {
-      outcome = {
-        status: "failed",
-        exitCode: null,
-        stdout: Buffer.alloc(0),
-        stderr: Buffer.from(String(error.message)),
-      };
+      outcome = { status: "failed", exitCode: null, stdout: empty(), stderr: Buffer.from(String(error.message)) };
     }
     return end(outcome);
   }
@@ -124,22 +204,31 @@ class Runner extends EventEmitter {
     }
   }
 
-  runNormal(entry, { command, args, env }) {
+  runNormal(entry, { cmd, env, runId, cleanups }) {
+    const scriptFile = path.join(this.tempDir, runId + scriptExtension(cmd.runtime));
+    cleanups.push(() => fs.rmSync(scriptFile, { force: true }));
+    fs.writeFileSync(scriptFile, cmd.script, { mode: 0o600 });
+    const { command, args } = invocation(cmd, scriptFile);
     return new Promise((resolve) => {
-      const out = [];
-      const err = [];
+      const out = boundedCollector();
+      const err = boundedCollector();
       let killTimer = null;
       let settled = false;
-      const child = spawn(command, args, { cwd: os.homedir(), env, detached: true });
+      const child = spawn(command, args, {
+        cwd: os.homedir(),
+        env,
+        detached: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       entry.child = child;
       child.stdout.on("data", (chunk) => out.push(chunk));
       child.stderr.on("data", (chunk) => err.push(chunk));
-      const settle = (status, exitCode, extraErr) => {
+      const settle = (status, exitCode, { signal = null, extraErr } = {}) => {
         if (settled) return;
         settled = true;
         clearTimeout(killTimer);
         if (extraErr) err.push(Buffer.from(extraErr));
-        resolve({ status, exitCode, stdout: Buffer.concat(out), stderr: Buffer.concat(err) });
+        resolve({ status, exitCode, signal, stdout: out.buffer(), stderr: err.buffer() });
       };
       entry.terminate = () => {
         if (settled || child.pid === undefined) return;
@@ -156,36 +245,53 @@ class Runner extends EventEmitter {
           }
         }, KILL_AFTER_MS);
       };
-      child.on("error", (error) => settle("failed", null, error.message));
+      child.on("error", (error) => settle("failed", null, { extraErr: error.message }));
       child.on("close", (code, signal) => {
-        if (signal || entry.stopRequested) return settle("stopped", null);
+        if (entry.stopRequested) return settle("stopped", null);
+        if (signal) return settle("failed", null, { signal });
         settle(code === 0 ? "done" : "failed", code);
       });
     });
   }
 
-  async runAdmin(entry, { command, args, env, runId, files, scriptFile }) {
-    const base = scriptFile.slice(0, scriptFile.length - path.extname(scriptFile).length);
-    const stdoutFile = base + ".out";
-    const stderrFile = base + ".err";
-    const pidFile = base + ".pid";
-    const codeFile = base + ".code";
-    files.push(stdoutFile, stderrFile, pidFile, codeFile);
-    entry.pidFile = pidFile;
-    const shellCommand = adminWrapper({ command, args, path: env.PATH, stdoutFile, stderrFile, pidFile, codeFile });
+  /**
+   * Root creates its own dir under `adminBaseDir`, writes the script, output, pid and exit code there and
+   * hands the dir to the user at the end. A cancelled password dialog creates nothing.
+   */
+  async runAdmin(entry, { cmd, env, runId, cleanups }) {
+    const dir = adminRunDir(runId, this.adminBaseDir);
+    const scriptFile = path.join(dir, "script" + scriptExtension(cmd.runtime));
+    const { command, args } = invocation(cmd, scriptFile);
+    entry.pidFile = path.join(dir, "pid");
+    entry.adminDir = dir;
+    cleanups.push(() => {
+      if (isDirOwnedBy(dir, this.uid)) fs.rmSync(dir, { recursive: true, force: true });
+    });
+    const shellCommand = adminWrapper({
+      dir,
+      scriptFile,
+      script: cmd.script,
+      command,
+      args,
+      path: env.PATH,
+      uid: this.uid,
+    });
     const child = this.spawnAdmin(osascriptArgs(shellCommand), shellCommand);
     entry.child = child;
-    const osaErr = [];
+    const osaErr = boundedCollector();
     child.stderr?.on("data", (chunk) => osaErr.push(chunk));
     const code = await waitForClose(child);
-    const osaStderr = Buffer.concat(osaErr).toString("utf8");
+    const osaStderr = osaErr.buffer().toString("utf8");
     if (isAdminCancel(code, osaStderr)) return null;
-    if (entry.dialogKilled && !fs.existsSync(codeFile)) return null;
 
-    const codeText = readText(codeFile).toString("utf8").trim();
-    const exitCode = codeText === "" ? (typeof code === "number" ? code : null) : Number(codeText);
-    const stdout = readText(stdoutFile);
-    let stderr = readText(stderrFile);
+    // After a finished run the dir belongs to the user; anything else is not ours to read.
+    const own = isDirOwnedBy(dir, this.uid);
+    const read = (name, limit) => (own ? readHead(path.join(dir, name), limit) : empty());
+    const codeText = read("code", SMALL_FILE_LIMIT).toString("utf8").trim();
+    if (entry.dialogKilled && codeText === "") return null;
+    const exitCode = /^\d+$/.test(codeText) ? Number(codeText) : typeof code === "number" ? code : null;
+    const stdout = read("out");
+    let stderr = read("err");
     if (codeText === "" && osaStderr) stderr = Buffer.concat([stderr, Buffer.from(osaStderr)]);
     if (entry.stopRequested && (exitCode === 143 || exitCode === 137)) {
       return { status: "stopped", exitCode: null, stdout, stderr };
@@ -193,23 +299,28 @@ class Runner extends EventEmitter {
     return { status: exitCode === 0 ? "done" : "failed", exitCode, stdout, stderr };
   }
 
+  /** The pid of a running admin job, trusted only from a dir and file owned by root (who created them). */
   async readPid(entry) {
     const deadline = Date.now() + PID_WAIT_MS;
     for (;;) {
-      const text = entry.pidFile ? readText(entry.pidFile).toString("utf8").trim() : "";
-      if (/^\d+$/.test(text)) return Number(text);
+      const trusted =
+        entry.pidFile &&
+        isDirOwnedBy(entry.adminDir, this.adminOwnerUid) &&
+        isFileOwnedBy(entry.pidFile, this.adminOwnerUid);
+      const text = trusted ? readHead(entry.pidFile, SMALL_FILE_LIMIT).toString("utf8").trim() : "";
+      if (/^\d+$/.test(text) && Number(text) > 1) return Number(text);
       if (Date.now() >= deadline) return null;
       await sleep(PID_POLL_MS);
     }
   }
 
+  /** True when the privileged kill ran; a cancelled dialog or any other failure is false. */
   async killAdmin(pids) {
     const shellCommand = adminKill(pids);
     const child = this.spawnAdmin(osascriptArgs(shellCommand), shellCommand);
-    const err = [];
-    child.stderr?.on("data", (chunk) => err.push(chunk));
+    child.stderr?.resume();
     const code = await waitForClose(child);
-    return isAdminCancel(code, Buffer.concat(err).toString("utf8"));
+    return code === 0;
   }
 
   dismissAdminDialog(entry) {
@@ -217,23 +328,31 @@ class Runner extends EventEmitter {
     entry.child?.kill();
   }
 
+  /** Stops one run; false when the admin kill was cancelled or failed (the command keeps running). */
   async stop(commandId) {
     const entry = this.entries.get(commandId);
-    if (!entry) return;
+    if (!entry) return true;
     entry.stopRequested = true;
     if (!entry.admin) {
       entry.terminate?.();
-      return entry.done;
+      await entry.done;
+      return true;
     }
     const pid = await this.readPid(entry);
-    if (pid === null) return this.dismissAdminDialog(entry);
-    if (await this.killAdmin([pid])) {
-      entry.stopRequested = false;
-      return;
+    if (pid === null) {
+      this.dismissAdminDialog(entry);
+      await entry.done;
+      return true;
     }
-    return entry.done;
+    if (!(await this.killAdmin([pid]))) {
+      entry.stopRequested = false;
+      return false;
+    }
+    await entry.done;
+    return true;
   }
 
+  /** Stops every run (one password dialog for all admin runs); false when the admin kill did not happen. */
   async stopAll() {
     const entries = [...this.entries.values()];
     if (entries.length === 0) return true;
@@ -245,8 +364,8 @@ class Runner extends EventEmitter {
     const found = await Promise.all(admins.map(async (entry) => [entry, await this.readPid(entry)]));
     for (const [entry, pid] of found) if (pid === null) this.dismissAdminDialog(entry);
     const pids = found.map(([, pid]) => pid).filter((pid) => pid !== null);
-    if (pids.length > 0 && (await this.killAdmin(pids))) {
-      for (const entry of admins) entry.stopRequested = false;
+    if (pids.length > 0 && !(await this.killAdmin(pids))) {
+      for (const [entry, pid] of found) if (pid !== null) entry.stopRequested = false;
       await Promise.all(entries.filter((entry) => !entry.admin).map((entry) => entry.done));
       return false;
     }

@@ -35,11 +35,11 @@ Save the commands you run again and again, then start them from the tray icon wi
 
 ## Requirements 💻
 
-- macOS 12 Monterey or later, on Apple Silicon or Intel
+- macOS 12 Monterey or later, on Apple Silicon
 
 ## Installation 📦
 
-Download the `*.dmg` for your Mac (`arm64` for Apple Silicon, the one without an architecture for Intel) from the [latest release](https://github.com/piecioshka/do-your-job/releases/latest), open it and drag **Do Your Job** to Applications.
+Download the `*.dmg` from the [latest release](https://github.com/piecioshka/do-your-job/releases/latest), open it and drag **Do Your Job** to Applications.
 
 ### Opening on macOS
 
@@ -59,7 +59,7 @@ macOS remembers the choice, so later launches start normally.
 
 ## Contributing 🛠️
 
-Building from source, tests and releases are described in [CONTRIBUTING.md](CONTRIBUTING.md).
+Building from source and tests are described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License 📄
 

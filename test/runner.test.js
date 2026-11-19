@@ -6,13 +6,21 @@ const path = require("node:path");
 const { Runner } = require("../src/features/runner");
 
 const TEMP = path.join(__dirname, "..", "tmp", "test-runner");
+// The fake admin runs as the user, so the per-run dir is owned by the user while it runs.
+const ADMIN_ROOT = path.join(__dirname, "..", "tmp", "test-admin-runner");
 
 function cmd(id, script, extra = {}) {
   return { id, name: id, runtime: "bash", interpreter: "", script, runAsAdmin: false, ...extra };
 }
 
 function makeRunner(options = {}) {
-  return new Runner({ tempDir: TEMP, getEnv: async () => ({ ...process.env }), ...options });
+  return new Runner({
+    tempDir: TEMP,
+    adminBaseDir: ADMIN_ROOT,
+    adminOwnerUid: process.getuid(),
+    getEnv: async () => ({ ...process.env }),
+    ...options,
+  });
 }
 
 const spawnShell = (args, shellCommand) => spawn("/bin/sh", ["-c", shellCommand]);
@@ -23,8 +31,20 @@ function pgrep(pattern) {
   return spawnSync("pgrep", ["-f", pattern], { encoding: "utf8" }).stdout.trim();
 }
 
-beforeEach(() => fs.rmSync(TEMP, { recursive: true, force: true }));
-afterEach(() => fs.rmSync(TEMP, { recursive: true, force: true }));
+function adminPidFiles() {
+  return fs
+    .readdirSync(ADMIN_ROOT)
+    .map((name) => path.join(ADMIN_ROOT, name, "pid"))
+    .filter((file) => fs.existsSync(file));
+}
+
+beforeEach(() => {
+  for (const dir of [TEMP, ADMIN_ROOT]) fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(ADMIN_ROOT, { recursive: true });
+});
+afterEach(() => {
+  for (const dir of [TEMP, ADMIN_ROOT]) fs.rmSync(dir, { recursive: true, force: true });
+});
 
 test("runs a successful command and cleans the temp dir", async () => {
   const runner = makeRunner();
@@ -95,6 +115,99 @@ test("admin run collects output and exit code", async () => {
   assert.equal(result.run.exitCode, 2);
   assert.equal(result.stdout, "hi\n");
   assert.deepEqual(fs.readdirSync(TEMP), []);
+  assert.deepEqual(fs.readdirSync(ADMIN_ROOT), []);
+});
+
+test("admin run never writes the script into the user temp dir", async () => {
+  let seen = null;
+  const runner = makeRunner({
+    spawnAdmin: (args, shellCommand) => {
+      seen = fs.readdirSync(TEMP);
+      return spawnShell(args, shellCommand);
+    },
+  });
+  const result = await runner.run(cmd("a", "echo 'it''s' \"$((6*7))\"", { runAsAdmin: true }));
+  assert.deepEqual(seen, []);
+  assert.equal(result.stdout, "its 42\n");
+});
+
+test("admin run fails without running the script when its dir already exists", async () => {
+  const marker = path.join(ADMIN_ROOT, "ran");
+  const runner = makeRunner({
+    spawnAdmin: (args, shellCommand) => {
+      const dir = shellCommand.match(/do-your-job-[0-9a-f-]{36}/)[0];
+      fs.mkdirSync(path.join(ADMIN_ROOT, dir));
+      return spawnShell(args, shellCommand);
+    },
+  });
+  const result = await runner.run(cmd("a", `touch '${marker}'`, { runAsAdmin: true }));
+  assert.equal(result.run.status, "failed");
+  assert.equal(result.run.exitCode, 90);
+  assert.match(result.stderr, /already exists, refusing to run/);
+  assert.equal(fs.existsSync(marker), false);
+});
+
+test("long output is capped while it is collected", async () => {
+  const runner = makeRunner();
+  const result = await runner.run(cmd("a", "yes | head -c 3000000"));
+  assert.equal(result.run.status, "done");
+  assert.ok(result.stdout.endsWith("[output truncated]"));
+  assert.ok(Math.abs(result.stdout.length - 1048576) < 100);
+});
+
+test("long admin output is capped when it is read", async () => {
+  const runner = makeRunner({ spawnAdmin: spawnShell });
+  const result = await runner.run(cmd("a", "yes | head -c 3000000", { runAsAdmin: true }));
+  assert.ok(result.stdout.endsWith("[output truncated]"));
+  assert.ok(Math.abs(result.stdout.length - 1048576) < 100);
+});
+
+test("a script reading stdin gets EOF", { timeout: 5000 }, async () => {
+  const result = await makeRunner().run(cmd("a", "cat; echo after"));
+  assert.equal(result.run.status, "done");
+  assert.equal(result.stdout, "after\n");
+});
+
+test("a signal without Stop is a failed run with the signal name", async () => {
+  const result = await makeRunner().run(cmd("a", "kill -USR1 $$"));
+  assert.equal(result.run.status, "failed");
+  assert.equal(result.run.exitCode, null);
+  assert.equal(result.run.signal, "SIGUSR1");
+});
+
+test("a finished run has signal null", async () => {
+  const result = await makeRunner().run(cmd("a", "exit 3"));
+  assert.equal(result.run.signal, null);
+});
+
+test("a failing cleanup still ends the run", async () => {
+  const runner = makeRunner();
+  const originalRm = fs.rmSync;
+  const originalError = console.error;
+  console.error = () => {};
+  fs.rmSync = () => {
+    throw new Error("rm boom");
+  };
+  try {
+    await runner.run(cmd("a", "true"));
+  } finally {
+    fs.rmSync = originalRm;
+    console.error = originalError;
+  }
+  assert.equal(runner.isRunning("a"), false);
+  assert.equal(await runner.stopAll(), true);
+});
+
+test("leftovers older than the app start are removed on startup", () => {
+  fs.mkdirSync(TEMP, { recursive: true });
+  const old = path.join(TEMP, "old.sh");
+  const fresh = path.join(TEMP, "fresh.sh");
+  fs.writeFileSync(old, "x");
+  fs.writeFileSync(fresh, "x");
+  const past = new Date(Date.now() - 3600 * 1000);
+  fs.utimesSync(old, past, past);
+  makeRunner({ startedAt: Date.now() - 60 * 1000 });
+  assert.deepEqual(fs.readdirSync(TEMP), ["fresh.sh"]);
 });
 
 test("admin cancel resolves null without finished event", async () => {
@@ -182,14 +295,24 @@ test("stopAll resolves false when the admin kill is cancelled", async () => {
   assert.equal((await normal).run.status, "stopped");
   assert.equal(runner.isRunning("a"), true);
   // clean up the still-running admin command for real
-  const pid = Number(
-    fs
-      .readdirSync(TEMP)
-      .filter((f) => f.endsWith(".pid"))
-      .map((f) => fs.readFileSync(path.join(TEMP, f), "utf8"))[0],
-  );
-  process.kill(pid, "SIGTERM");
+  process.kill(Number(fs.readFileSync(adminPidFiles()[0], "utf8")), "SIGTERM");
   await admin;
+});
+
+test("stop and stopAll give up when the admin kill fails for another reason", async () => {
+  const broken = () => spawn("/bin/sh", ["-c", "echo 'execution error: boom (1)' >&2; exit 1"]);
+  let calls = 0;
+  const runner = makeRunner({
+    spawnAdmin: (args, shellCommand) => (calls++ === 0 ? spawnShell(args, shellCommand) : broken()),
+  });
+  const admin = runner.run(cmd("a", "exec sleep 41.3", { runAsAdmin: true }));
+  await wait(600);
+  assert.equal(await runner.stop("a"), false);
+  assert.equal(await runner.stopAll(), false);
+  assert.equal(runner.isRunning("a"), true);
+  process.kill(Number(fs.readFileSync(adminPidFiles()[0], "utf8")), "SIGTERM");
+  const result = await admin;
+  assert.equal(result.run.status, "failed");
 });
 
 test("stopAll resolves true when an admin run never gets a pid", async () => {

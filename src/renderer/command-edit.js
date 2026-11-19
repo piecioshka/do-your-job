@@ -68,19 +68,26 @@
 
     const save = button("Save", "button button-primary");
     save.addEventListener("click", async () => {
-      const result = await window.app.commands.save({
-        id: saved?.id,
-        name: name.value,
-        runtime: runtime.value,
-        interpreter: interpreter.value,
-        script: script.value,
-        runAsAdmin: admin.checked,
-      });
-      if (result.ok) {
-        location.hash = "#/commands";
-        return;
+      // Disabled while saving, so a double click cannot create the command twice.
+      if (save.disabled) return;
+      save.disabled = true;
+      try {
+        const result = await window.app.commands.save({
+          id: saved?.id,
+          name: name.value,
+          runtime: runtime.value,
+          interpreter: interpreter.value,
+          script: script.value,
+          runAsAdmin: admin.checked,
+        });
+        if (result.ok) {
+          location.hash = "#/commands";
+          return;
+        }
+        errors.replaceChildren(...result.errors.map((message) => el("li", "", message)));
+      } finally {
+        save.disabled = false;
       }
-      errors.replaceChildren(...result.errors.map((message) => el("li", "", message)));
     });
 
     const actions = el("div", "actions");

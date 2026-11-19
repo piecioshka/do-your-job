@@ -3,11 +3,10 @@ const { execFile } = require("node:child_process");
 
 const FALLBACK_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 const ENV_MARKER = "__DO_YOUR_JOB_ENV__";
+const LOGIN_ENV_TIMEOUT_MS = 10000;
 const MINIMAL_KEYS = ["HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG"];
 const HELPER_KEYS = ["DYJ_NODE", "DYJ_MARKER", "ELECTRON_RUN_AS_NODE"];
 const PRINT_ENV = "\"$DYJ_NODE\" -e 'process.stdout.write(process.env.DYJ_MARKER + JSON.stringify(process.env))'";
-
-let cached = null;
 
 function loginEnvCommand(shell, nodePath) {
   const minimal = {};
@@ -53,20 +52,52 @@ function parseLoginEnv(stdout) {
   return null;
 }
 
-function fallbackEnv() {
-  return { ...process.env, PATH: FALLBACK_PATH };
+function withoutHelperKeys(env) {
+  const result = { ...env };
+  for (const key of HELPER_KEYS) delete result[key];
+  return result;
 }
 
-function readLoginEnv() {
-  if (cached) return Promise.resolve(cached);
-  const shell = process.env.SHELL || os.userInfo().shell || "/bin/zsh";
-  const { command, args, env } = loginEnvCommand(shell, process.execPath);
-  return new Promise((resolve) => {
-    execFile(command, args, { env, timeout: 5000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
-      cached = (!error && parseLoginEnv(stdout)) || fallbackEnv();
-      resolve(cached);
+/** The app env (keeps launchd vars such as SSH_AUTH_SOCK) with the login shell's env on top. */
+function mergeEnv(baseEnv, loginEnv) {
+  return withoutHelperKeys({ ...baseEnv, ...loginEnv });
+}
+
+function fallbackEnv(baseEnv) {
+  return withoutHelperKeys({ ...baseEnv, PATH: FALLBACK_PATH });
+}
+
+/**
+ * Returns a reader of the login shell environment. A successful read is cached (as a Promise, so parallel
+ * callers share one shell); a failed one yields the fallback and is not cached, so the next call retries.
+ */
+function createLoginEnvReader({ exec = execFile, baseEnv = process.env } = {}) {
+  let pending = null;
+  return function readLoginEnv() {
+    if (pending) return pending;
+    const shell = baseEnv.SHELL || os.userInfo().shell || "/bin/zsh";
+    const { command, args, env } = loginEnvCommand(shell, process.execPath);
+    let resolve;
+    const attempt = new Promise((done) => (resolve = done));
+    pending = attempt;
+    exec(command, args, { env, timeout: LOGIN_ENV_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+      const loginEnv = !error && parseLoginEnv(stdout);
+      if (loginEnv) return resolve(mergeEnv(baseEnv, loginEnv));
+      if (pending === attempt) pending = null;
+      resolve(fallbackEnv(baseEnv));
     });
-  });
+    return attempt;
+  };
 }
 
-module.exports = { FALLBACK_PATH, ENV_MARKER, loginEnvCommand, parseLoginEnv, readLoginEnv };
+const readLoginEnv = createLoginEnvReader();
+
+module.exports = {
+  FALLBACK_PATH,
+  ENV_MARKER,
+  LOGIN_ENV_TIMEOUT_MS,
+  loginEnvCommand,
+  parseLoginEnv,
+  createLoginEnvReader,
+  readLoginEnv,
+};

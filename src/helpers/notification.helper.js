@@ -15,7 +15,7 @@ function notifyRun({ run, stdout, stderr }, onClick) {
     }
     const notification = new Notification({
       title: run.commandName,
-      body: notificationBody(run, lastLine(stdout || stderr)),
+      body: notificationBody(run, lastLine(stdout) || lastLine(stderr)),
       icon: notifyIconPath,
       silent: true,
     });

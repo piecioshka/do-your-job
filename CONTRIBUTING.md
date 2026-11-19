@@ -47,8 +47,9 @@ The code is split in three layers, and a file's suffix says which one it belongs
 
 ## How a command runs
 
-- The script is written to a temp file (mode 600) and the interpreter runs that file; the file is deleted afterwards. The working directory is the user's home.
-- A packaged GUI app starts with launchd's minimal `PATH`, so the environment is read once from the user's login shell (`$SHELL -l -c`) and cached; a fixed Homebrew-first `PATH` is the fallback.
+- The script is written to a temp file (mode 600, in `$TMPDIR/do-your-job`) and the interpreter runs that file; the file is deleted afterwards. Files older than the app start are removed on startup. The working directory is the user's home and stdin is closed (`/dev/null`).
+- A packaged GUI app starts with launchd's minimal `PATH`, so the environment of the user's login shell (`$SHELL -l -c`, 10 s timeout) is laid over the app's own (launchd variables such as `SSH_AUTH_SOCK` stay). A successful read is cached; when it fails, the run gets the app env with a fixed Homebrew-first `PATH` and the next run tries again.
+- stdout and stderr are collected up to 1 MB each; the rest is dropped and the history shows `[output truncated]`.
 - The same command cannot run twice at once; different commands run in parallel. There is no timeout.
 - When a run ends, the app saves a history entry (metadata in `history.json`, stdout and stderr in `runs/<id>.*`, only the last 50 runs are kept) and shows a notification.
 
@@ -56,14 +57,16 @@ The code is split in three layers, and a file's suffix says which one it belongs
 
 `sudo` has no terminal to ask for a password, so admin commands go through `osascript` and `do shell script ... with administrator privileges`, which shows the native password dialog. The app never sees or stores the password.
 
-- The root wrapper puts the command in the background in its own process group, records its PID in a temp file and redirects stdout and stderr to temp files (`do shell script` would merge them and turn `\n` into `\r`). The app reads the files after the run.
+- Root works only in a directory it creates itself: `/private/var/tmp/do-your-job-<run id>` (`mkdir -m 755`, under `umask 077`). If anything already sits at that path, `mkdir` fails and the run fails with exit code 90 before running anything, so nothing root reads or writes can be planted or swapped by a user process while the password dialog is open.
+- The script travels inside the command as base64 and root decodes it into that directory (mode 700); the app writes no script file for admin runs. Every value in the command is shell-quoted; the user id is an integer.
+- The command runs in the background in its own process group. stdout and stderr go to `out` and `err` in that directory (`do shell script` would merge them and turn `\n` into `\r`), the job's PID to `pid` (readable, for Stop) and the exit code to `code`. At the end root hands the directory to the user (`chown -R`); the app reads the files (up to 1 MB each) and deletes the directory.
 - The cached login-shell `PATH` is injected explicitly; `HOME` stays root's.
 - Cancelling the dialog (`-128`) is a cancelled run, not an error.
 
 ### Stop
 
 - Normal commands: SIGTERM to the process group, SIGKILL after 3 s.
-- Admin commands run as root, so Stop runs a second privileged `kill` of the recorded process group. That asks for the password once more; cancelling it leaves the command running.
+- Admin commands run as root, so Stop runs a second privileged `kill` of the recorded process group. That asks for the password once more; cancelling it (or any failure of that call) leaves the command running. The PID is trusted only from a root-owned file, and only PIDs above 1 are ever killed.
 - Quit while commands run asks first. "Stop and quit" stops every run (one password dialog for all admin runs together) and then quits.
 
 ## Settings

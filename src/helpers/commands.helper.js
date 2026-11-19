@@ -44,4 +44,28 @@ function needsSudoHint(script, runAsAdmin) {
   return !runAsAdmin && SUDO_PATTERN.test(script);
 }
 
-module.exports = { RUNTIMES, SUDO_HINT, SUDO_PATTERN, normalizeCommand, validateCommand, needsSudoHint };
+/** A name for the copy that no command in `list` uses yet: "X (copy)", then "X (copy 2)", ... */
+function copyName(name, list) {
+  const taken = new Set(list.map((item) => item.name));
+  let candidate = `${name} (copy)`;
+  for (let n = 2; taken.has(candidate); n++) candidate = `${name} (copy ${n})`;
+  return candidate;
+}
+
+/** Copies the command `id` with a new id, placed right after it; null when `id` is unknown. */
+function duplicateCommand(list, id) {
+  const index = list.findIndex((item) => item.id === id);
+  if (index === -1) return null;
+  const copy = { ...list[index], id: crypto.randomUUID(), name: copyName(list[index].name, list) };
+  return { list: [...list.slice(0, index + 1), copy, ...list.slice(index + 1)], copy };
+}
+
+module.exports = {
+  RUNTIMES,
+  SUDO_HINT,
+  SUDO_PATTERN,
+  normalizeCommand,
+  validateCommand,
+  needsSudoHint,
+  duplicateCommand,
+};

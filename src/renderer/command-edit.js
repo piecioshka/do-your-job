@@ -97,11 +97,22 @@
       runNow = button("Run now");
       setRunning(runNow, runningIds.includes(saved.id), "Run now");
       runNow.addEventListener("click", () => window.app.commands.run(saved.id));
+      const duplicate = button("Duplicate");
+      duplicate.addEventListener("click", async () => {
+        if (duplicate.disabled) return;
+        duplicate.disabled = true;
+        try {
+          const copy = await window.app.commands.duplicate(saved.id);
+          if (copy) location.hash = `#/commands/${copy.id}`;
+        } finally {
+          duplicate.disabled = false;
+        }
+      });
       const remove = button("Delete…", "button button-danger");
       remove.addEventListener("click", async () => {
         if (await window.app.commands.delete(saved.id)) location.hash = "#/commands";
       });
-      actions.append(runNow, remove);
+      actions.append(runNow, duplicate, remove);
     }
     const cancel = button("Cancel");
     cancel.addEventListener("click", () => {

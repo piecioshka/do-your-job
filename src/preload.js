@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld("app", {
     list: () => ipcRenderer.invoke("commands:list"),
     save: (command) => ipcRenderer.invoke("commands:save", command),
     delete: (id) => ipcRenderer.invoke("commands:delete", id),
+    duplicate: (id) => ipcRenderer.invoke("commands:duplicate", id),
     reorder: (ids) => ipcRenderer.invoke("commands:reorder", ids),
     run: (id) => ipcRenderer.invoke("commands:run", id),
     running: () => ipcRenderer.invoke("commands:running"),

@@ -27,7 +27,7 @@ Save the commands you run again and again, then start them from the tray icon wi
 - 🧭 Your login shell's `PATH` _(Homebrew tools work, even though the app starts without it)_
 - 🔔 Notification when a run ends _(name, result and the last line of output)_
 - 📜 History of the last 50 runs _(full stdout and stderr, exit code and duration)_
-- ✏️ Add, edit, reorder and delete commands in a window _(no config files)_
+- ✏️ Add, edit, duplicate, reorder and delete commands in a window _(no config files)_
 - 🚀 Open at login _(on by default)_
 - 🗂️ Settings that list every place the app keeps files on disk _(each with Show in Finder)_
 - 🗑️ Uninstall from the settings _(moves the app and all its data to the Trash in one dated folder)_

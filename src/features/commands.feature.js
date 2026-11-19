@@ -1,5 +1,12 @@
 const { dialog, ipcMain } = require("electron");
-const { RUNTIMES, SUDO_HINT, SUDO_PATTERN, normalizeCommand, validateCommand } = require("../helpers/commands.helper");
+const {
+  RUNTIMES,
+  SUDO_HINT,
+  SUDO_PATTERN,
+  duplicateCommand,
+  normalizeCommand,
+  validateCommand,
+} = require("../helpers/commands.helper");
 const { getWindow } = require("./window.feature");
 const { loadCommands, saveCommands } = require("./store.feature");
 
@@ -45,6 +52,13 @@ function registerCommands({ runner, onChange }) {
     if (response !== 0 || runner.isRunning(id)) return false;
     persist(loadCommands().filter((item) => item.id !== id));
     return true;
+  });
+
+  ipcMain.handle("commands:duplicate", (_event, id) => {
+    const result = duplicateCommand(loadCommands(), id);
+    if (!result) return null;
+    persist(result.list);
+    return result.copy;
   });
 
   ipcMain.handle("commands:reorder", (_event, ids) => {

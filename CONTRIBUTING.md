@@ -60,7 +60,8 @@ The code is split in three layers, and a file's suffix says which one it belongs
 - Root works only in a directory it creates itself: `/private/var/tmp/do-your-job-<run id>` (`mkdir -m 755`, under `umask 077`). If anything already sits at that path, `mkdir` fails and the run fails with exit code 90 before running anything, so nothing root reads or writes can be planted or swapped by a user process while the password dialog is open.
 - The script travels inside the command as base64 and root decodes it into that directory (mode 700); the app writes no script file for admin runs. Every value in the command is shell-quoted; the user id is an integer.
 - The command runs in the background in its own process group. stdout and stderr go to `out` and `err` in that directory (`do shell script` would merge them and turn `\n` into `\r`), the job's PID to `pid` (readable, for Stop) and the exit code to `code`. At the end root hands the directory to the user (`chown -R`); the app reads the files (up to 1 MB each) and deletes the directory.
-- The cached login-shell `PATH` is injected explicitly; `HOME` stays root's.
+- The cached login-shell `PATH` is given to the job only (`/usr/bin/env PATH=... <command>`); the wrapper itself calls every tool by absolute path (`/bin/mkdir`, `/bin/chmod`, `/usr/bin/base64`, `/usr/sbin/chown`), so a user-writable directory in that `PATH` cannot hijack a root step. `HOME` stays root's.
+- The app reads the run files without following symlinks and without blocking (`O_NOFOLLOW | O_NONBLOCK`), and checks the open descriptor: only regular files, and the PID only from a root-owned file.
 - Cancelling the dialog (`-128`) is a cancelled run, not an error.
 
 ### Stop

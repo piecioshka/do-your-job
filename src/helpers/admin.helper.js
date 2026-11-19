@@ -29,18 +29,19 @@ function adminWrapper({ dir, scriptFile, script, command, args, path, uid }) {
   const file = (name) => shellQuote(posix.join(dir, name));
   const quotedScript = shellQuote(scriptFile);
   const encoded = shellQuote(Buffer.from(String(script), "utf8").toString("base64"));
-  const run = [command, ...args].map(shellQuote).join(" ");
   const refuse = shellQuote(`Do Your Job: ${dir} already exists, refusing to run`);
+  // Only the job sees the user's PATH; every tool of the wrapper itself is called by absolute path.
+  const job = ["/usr/bin/env", `PATH=${path}`, command, ...args].map(shellQuote).join(" ");
   return [
     "umask 077",
-    `mkdir -m 755 ${d} || { echo ${refuse} >&2; exit ${DIR_EXISTS_EXIT}; }`,
+    `/bin/mkdir -m 755 ${d} || { echo ${refuse} >&2; exit ${DIR_EXISTS_EXIT}; }`,
     `printf %s ${encoded} | /usr/bin/base64 -D > ${quotedScript} || exit 91`,
-    `chmod 700 ${quotedScript}`,
-    `set -m; PATH=${shellQuote(path)}; export PATH; ${run} > ${file("out")} 2> ${file("err")} < /dev/null & echo $! > ${file("pid")}`,
-    `chmod 644 ${file("pid")}`,
+    `/bin/chmod 700 ${quotedScript}`,
+    `set -m; ${job} > ${file("out")} 2> ${file("err")} < /dev/null & echo $! > ${file("pid")}`,
+    `/bin/chmod 644 ${file("pid")}`,
     "wait $!",
     `echo $? > ${file("code")}`,
-    `chown -R ${uid} ${d}`,
+    `/usr/sbin/chown -R ${uid} ${d}`,
   ].join("; ");
 }
 
@@ -49,7 +50,7 @@ function adminKill(pids) {
   const groups = pids.filter((pid) => Number.isInteger(pid) && pid > 1).map((pid) => `-${pid}`);
   if (groups.length === 0) return "true";
   const list = groups.join(" ");
-  return `kill -TERM -- ${list} 2>/dev/null; sleep 3; kill -KILL -- ${list} 2>/dev/null; true`;
+  return `kill -TERM -- ${list} 2>/dev/null; /bin/sleep 3; kill -KILL -- ${list} 2>/dev/null; true`;
 }
 
 /** `{ admin: false }` drops the privilege request (tests only). */

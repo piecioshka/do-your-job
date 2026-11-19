@@ -44,11 +44,19 @@ function boundedCollector(limit = OUTPUT_LIMIT) {
   };
 }
 
-/** Reads at most `limit` bytes of a file; a missing file reads as empty. */
-function readHead(file, limit = OUTPUT_LIMIT) {
+// No symlinks and no blocking open (a planted FIFO would freeze the main thread).
+const SAFE_OPEN = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
+
+/**
+ * Reads at most `limit` bytes of a regular file (owned by `ownerUid` when given); anything else,
+ * including a missing file, reads as empty. The checks run on the open descriptor, not the path.
+ */
+function readHead(file, limit = OUTPUT_LIMIT, { ownerUid } = {}) {
   let fd;
   try {
-    fd = fs.openSync(file, "r");
+    fd = fs.openSync(file, SAFE_OPEN);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || (ownerUid !== undefined && stat.uid !== ownerUid)) return empty();
     const buffer = Buffer.alloc(limit);
     let size = 0;
     while (size < limit) {
@@ -69,16 +77,6 @@ function isDirOwnedBy(dir, uid) {
   try {
     const stat = fs.lstatSync(dir);
     return stat.isDirectory() && stat.uid === uid;
-  } catch {
-    return false;
-  }
-}
-
-/** True for a regular file (not a symlink) owned by `uid`. */
-function isFileOwnedBy(file, uid) {
-  try {
-    const stat = fs.lstatSync(file);
-    return stat.isFile() && stat.uid === uid;
   } catch {
     return false;
   }
@@ -303,11 +301,9 @@ class Runner extends EventEmitter {
   async readPid(entry) {
     const deadline = Date.now() + PID_WAIT_MS;
     for (;;) {
-      const trusted =
-        entry.pidFile &&
-        isDirOwnedBy(entry.adminDir, this.adminOwnerUid) &&
-        isFileOwnedBy(entry.pidFile, this.adminOwnerUid);
-      const text = trusted ? readHead(entry.pidFile, SMALL_FILE_LIMIT).toString("utf8").trim() : "";
+      const trusted = entry.pidFile && isDirOwnedBy(entry.adminDir, this.adminOwnerUid);
+      const owner = { ownerUid: this.adminOwnerUid };
+      const text = trusted ? readHead(entry.pidFile, SMALL_FILE_LIMIT, owner).toString("utf8").trim() : "";
       if (/^\d+$/.test(text) && Number(text) > 1) return Number(text);
       if (Date.now() >= deadline) return null;
       await sleep(PID_POLL_MS);

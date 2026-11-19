@@ -37,15 +37,21 @@ test("osascriptArgs", () => {
 });
 
 test("adminKill", () => {
-  assert.equal(adminKill([2, 3]), "kill -TERM -- -2 -3 2>/dev/null; sleep 3; kill -KILL -- -2 -3 2>/dev/null; true");
+  assert.equal(
+    adminKill([2, 3]),
+    "kill -TERM -- -2 -3 2>/dev/null; /bin/sleep 3; kill -KILL -- -2 -3 2>/dev/null; true",
+  );
   assert.equal(adminKill([]), "true");
-  assert.equal(adminKill(["x", "6", 5]), "kill -TERM -- -5 2>/dev/null; sleep 3; kill -KILL -- -5 2>/dev/null; true");
+  assert.equal(
+    adminKill(["x", "6", 5]),
+    "kill -TERM -- -5 2>/dev/null; /bin/sleep 3; kill -KILL -- -5 2>/dev/null; true",
+  );
 });
 
 test("adminKill targets only integers above 1", () => {
   assert.equal(
     adminKill([0, 1, -5, "x", 4242, 1.5, "7; rm -rf /"]),
-    "kill -TERM -- -4242 2>/dev/null; sleep 3; kill -KILL -- -4242 2>/dev/null; true",
+    "kill -TERM -- -4242 2>/dev/null; /bin/sleep 3; kill -KILL -- -4242 2>/dev/null; true",
   );
   assert.equal(adminKill([0, 1, -5]), "true");
 });
@@ -166,11 +172,35 @@ test("the AppleScript quoting chain survives real osascript", { skip: !fs.exists
   withRoot(() => {
     const { dir, cmd } = wrapperFor(script, { pathValue: '/a "b"/bin:/usr/bin:/bin' });
     const res = spawnSync("/usr/bin/osascript", osascriptArgs(cmd, { admin: false }), { encoding: "utf8" });
-    assert.notEqual(res.status, 0);
+    // The job's exit code lands in `code`; the wrapper itself ends with a successful chown.
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(fs.statSync(dir).uid, UID);
     const read = (name) => fs.readFileSync(path.join(dir, name), "utf8");
     assert.equal(read("out"), "q'uo\"te 3 bt\n");
     assert.equal(read("err"), "zażółć\n");
     assert.equal(read("code"), "5\n");
     assert.deepEqual(fs.readFileSync(path.join(dir, "script.sh")), Buffer.from(script, "utf8"));
   });
+});
+
+test("wrapper tools never resolve through the injected PATH", () => {
+  withRoot(() => {
+    const bin = path.join(ROOT, "evil bin");
+    const marker = path.join(ROOT, "pwned");
+    fs.mkdirSync(bin);
+    for (const tool of ["chmod", "chown", "mkdir", "base64", "sleep", "cat", "printf", "echo"]) {
+      fs.writeFileSync(path.join(bin, tool), `#!/bin/sh\necho ${tool} >> ${shellQuote(marker)}\n`, { mode: 0o755 });
+    }
+    const pathValue = `${bin}:/usr/bin:/bin`;
+    const { dir, cmd } = wrapperFor('echo "$PATH"\n', { pathValue });
+    const res = spawnSync("/bin/sh", ["-c", cmd], { encoding: "utf8", env: { ...process.env, PATH: pathValue } });
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(fs.existsSync(marker), false, fs.existsSync(marker) ? fs.readFileSync(marker, "utf8") : "");
+    assert.equal(fs.readFileSync(path.join(dir, "out"), "utf8"), pathValue + "\n");
+    assert.equal(fs.statSync(path.join(dir, "pid")).mode & 0o777, 0o644);
+  });
+});
+
+test("adminKill uses absolute tool paths", () => {
+  assert.match(adminKill([4242]), /\/bin\/sleep 3/);
 });

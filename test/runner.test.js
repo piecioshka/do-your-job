@@ -343,3 +343,39 @@ test("a throwing finished listener does not break bookkeeping", async () => {
     console.error = originalError;
   }
 });
+
+test("a FIFO planted as an admin output file cannot hang the run", { timeout: 5000 }, async () => {
+  const runner = makeRunner({
+    spawnAdmin: (args, shellCommand) => {
+      const dir = path.join(ADMIN_ROOT, shellCommand.match(/do-your-job-[0-9a-f-]{36}/)[0]);
+      return spawn("/bin/sh", ["-c", `${shellCommand}; cd '${dir}' && rm out code && mkfifo out code`]);
+    },
+  });
+  const result = await runner.run(cmd("a", "echo hi", { runAsAdmin: true }));
+  assert.equal(result.stdout, "");
+  assert.deepEqual(fs.readdirSync(ADMIN_ROOT), []);
+});
+
+test("a pid behind a symlink is not trusted", async () => {
+  let pidTarget = null;
+  const runner = makeRunner({
+    spawnAdmin: (args, shellCommand) => {
+      const dir = path.join(ADMIN_ROOT, shellCommand.match(/do-your-job-[0-9a-f-]{36}/)[0]);
+      pidTarget = path.join(ADMIN_ROOT, "real-pid");
+      fs.writeFileSync(pidTarget, "4242\n");
+      fs.mkdirSync(dir);
+      fs.symlinkSync(pidTarget, path.join(dir, "pid"));
+      return spawn("/bin/sleep", ["41.2"]);
+    },
+  });
+  const admin = runner.run(cmd("a", "echo hi", { runAsAdmin: true }));
+  await wait(100);
+  let kills = 0;
+  runner.spawnAdmin = () => {
+    kills++;
+    return spawn("/usr/bin/true");
+  };
+  assert.equal(await runner.stopAll(), true);
+  assert.equal(kills, 0);
+  assert.equal(await admin, null);
+});

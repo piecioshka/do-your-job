@@ -30,7 +30,9 @@ test("osascriptArgs", () => {
 });
 
 test("adminKill", () => {
-  assert.equal(adminKill([1, 2]), "kill -TERM 1 2 2>/dev/null; sleep 3; kill -KILL 1 2 2>/dev/null; true");
+  assert.equal(adminKill([1, 2]), "kill -TERM -- -1 -2 2>/dev/null; sleep 3; kill -KILL -- -1 -2 2>/dev/null; true");
+  assert.equal(adminKill([]), "true");
+  assert.equal(adminKill(["x", 5]), "kill -TERM -- -5 2>/dev/null; sleep 3; kill -KILL -- -5 2>/dev/null; true");
 });
 
 test("isAdminCancel", () => {

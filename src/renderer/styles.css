@@ -263,8 +263,8 @@ body {
 }
 
 .badge-admin {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 /* Forms */

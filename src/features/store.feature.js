@@ -40,21 +40,23 @@ function savePrefs(prefs) {
   writeJsonAtomic(file("prefs.json"), prefs);
 }
 
-/** Stores a finished run (newest first); output goes to its own files, trimmed runs lose theirs. */
-function addRun({ run, stdout, stderr }) {
+/** Stores a finished run (newest first); script and output go to their own files, trimmed runs lose theirs. */
+const RUN_FILES = ["script", "stdout", "stderr"];
+
+function addRun({ run, script = "", stdout, stderr }) {
   fs.mkdirSync(runsDir(), { recursive: true });
-  fs.writeFileSync(outputFile(run.id, "stdout"), stdout);
-  fs.writeFileSync(outputFile(run.id, "stderr"), stderr);
+  const contents = { script, stdout, stderr };
+  for (const name of RUN_FILES) fs.writeFileSync(outputFile(run.id, name), contents[name]);
   const { kept, removed } = trimHistory([run, ...loadHistory()]);
   saveHistory(kept);
   for (const old of removed) {
-    fs.rmSync(outputFile(old.id, "stdout"), { force: true });
-    fs.rmSync(outputFile(old.id, "stderr"), { force: true });
+    for (const name of RUN_FILES) fs.rmSync(outputFile(old.id, name), { force: true });
   }
 }
 
+/** Runs stored before scripts were kept have no script file; their `script` is "". */
 function readRunOutput(id) {
-  return { stdout: readTextOr(outputFile(id, "stdout")), stderr: readTextOr(outputFile(id, "stderr")) };
+  return Object.fromEntries(RUN_FILES.map((name) => [name, readTextOr(outputFile(id, name))]));
 }
 
 /** The saved command with this id, or undefined. */

@@ -50,6 +50,14 @@ test("runs a successful command and cleans the temp dir", async () => {
   assert.deepEqual(fs.readdirSync(temp()), []);
 });
 
+test("keeps the script, runtime and admin flag of each run", async () => {
+  const runner = makeRunner();
+  const result = await runner.run(cmd("a", "echo snapshot"));
+  assert.equal(result.script, "echo snapshot");
+  assert.equal(result.run.runtime, "bash");
+  assert.equal(result.run.runAsAdmin, false);
+});
+
 test("reports a failing command with stderr", async () => {
   const runner = makeRunner();
   const result = await runner.run(cmd("a", "echo oops >&2; exit 4"));

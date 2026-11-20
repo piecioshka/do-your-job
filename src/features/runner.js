@@ -154,13 +154,17 @@ class Runner extends EventEmitter {
             id: runId,
             commandId: cmd.id,
             commandName: cmd.name,
+            runtime: cmd.runtime,
+            interpreter: cmd.interpreter || "",
+            runAsAdmin: entry.admin,
             startedAt,
             durationMs: Date.now() - startTime,
             status,
             exitCode,
             signal,
           };
-          result = { run, stdout: capOutput(stdout), stderr: capOutput(stderr) };
+          // The script as it was at start, so later edits of the command do not rewrite the past.
+          result = { run, script: cmd.script, stdout: capOutput(stdout), stderr: capOutput(stderr) };
         }
       } catch (error) {
         console.error("Could not finish the run:", error);

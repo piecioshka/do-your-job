@@ -1,7 +1,7 @@
 "use strict";
 
 (() => {
-  const { el, button, formatDateTime, formatDuration } = window.views;
+  const { el, button, formatDateTime, formatDuration, commandsMeta } = window.views;
 
   /** `run.label` comes from the main process (`runLabel`). */
   function resultCell(run) {
@@ -73,8 +73,18 @@
     return section;
   }
 
+  /** "bash", "bash · admin", or the interpreter path of a custom runtime. */
+  function runtimeText(run, runtimes) {
+    if (!run.runtime) return "";
+    const label =
+      run.runtime === "custom" && run.interpreter
+        ? run.interpreter
+        : (runtimes.find((item) => item.id === run.runtime)?.label ?? run.runtime);
+    return run.runAsAdmin ? `${label} · admin` : label;
+  }
+
   async function renderHistoryDetail(page, id) {
-    const details = await window.app.history.get(id);
+    const [details, meta] = await Promise.all([window.app.history.get(id), commandsMeta()]);
     const back = button("Back to history");
     back.addEventListener("click", () => {
       location.hash = "#/history";
@@ -83,7 +93,7 @@
       page.replaceChildren(el("h2", "page-title", "Run not found"), back);
       return;
     }
-    const { run, stdout, stderr } = details;
+    const { run, script, stdout, stderr } = details;
     const title = el("h2", "page-title", run.commandName);
     const facts = el("dl", "about");
     const result = el("dd", "about-value");
@@ -96,8 +106,12 @@
       el("dt", "about-label", "Result"),
       result,
     );
+    const runtime = runtimeText(run, meta.runtimes);
+    if (runtime) facts.append(el("dt", "about-label", "Runtime"), el("dd", "about-value", runtime));
     const children = [title, facts, outputSection("Output", stdout || "(no output)")];
     if (stderr) children.push(outputSection("Errors", stderr));
+    // Older runs were stored without their script.
+    if (script) children.push(outputSection("Script", script));
     const actions = el("div", "actions");
     actions.append(back);
     children.push(actions);

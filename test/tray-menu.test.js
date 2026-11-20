@@ -51,3 +51,15 @@ test("no stop section when nothing runs", () => {
     false,
   );
 });
+
+test("admin commands carry an admin sublabel, also while running", () => {
+  const commands = [
+    { id: "a", name: "Sleep off", runAsAdmin: true },
+    { id: "b", name: "Say hi", runAsAdmin: false },
+  ];
+  const idle = trayMenuItems({ commands, running: [] });
+  assert.equal(idle[0].sublabel, "admin");
+  assert.equal("sublabel" in idle[1], false);
+  const busy = trayMenuItems({ commands, running: ["a"] });
+  assert.equal(busy[0].sublabel, "admin");
+});

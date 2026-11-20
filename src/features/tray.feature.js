@@ -17,7 +17,7 @@ function updateTrayMenu(items, { onCommand, onStop, onAction }) {
       case "separator":
         return { type: "separator" };
       case "command":
-        return { label: item.label, enabled: item.enabled, click: () => onCommand(item.id) };
+        return { label: item.label, sublabel: item.sublabel, enabled: item.enabled, click: () => onCommand(item.id) };
       case "stop":
         return { label: item.label, click: () => onStop(item.id) };
       case "action":

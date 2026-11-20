@@ -26,7 +26,13 @@
       event.stopPropagation();
       window.app.commands.run(command.id);
     });
-    row.append(run);
+    const history = button("History");
+    history.classList.add("command-history");
+    history.addEventListener("click", (event) => {
+      event.stopPropagation();
+      location.hash = `#/history?command=${encodeURIComponent(command.id)}`;
+    });
+    row.append(history, run);
     row.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       window.app.commands.contextMenu(command.id);

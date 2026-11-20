@@ -427,3 +427,10 @@ html {
 .output-section + .actions {
   margin-top: 16px;
 }
+
+.filter-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}

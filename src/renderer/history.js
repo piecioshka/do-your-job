@@ -14,11 +14,31 @@
     return row;
   }
 
-  async function renderHistory(page) {
-    const runs = await window.app.history.list();
+  /** "Runs of <name>" with a way back to every run; `name` falls back to the id of a deleted command. */
+  function filterNote(name) {
+    const note = el("div", "filter-note");
+    const all = button("Show all");
+    all.addEventListener("click", () => {
+      location.hash = "#/history";
+    });
+    note.append(el("span", "muted", `Runs of "${name}"`), all);
+    return note;
+  }
+
+  /** Every run, or only the runs of `commandId` when the list is filtered. */
+  async function renderHistory(page, commandId = null) {
+    const all = await window.app.history.list();
+    const runs = commandId ? all.filter((run) => run.commandId === commandId) : all;
     const title = el("h2", "page-title", "History");
+    const intro = [title];
+    if (commandId) {
+      const commands = await window.app.commands.list();
+      const name = commands.find((item) => item.id === commandId)?.name ?? runs[0]?.commandName ?? commandId;
+      intro.push(filterNote(name));
+    }
     if (runs.length === 0) {
-      page.replaceChildren(title, el("p", "muted", "Nothing has run yet."));
+      const empty = commandId ? "This command has not run yet." : "Nothing has run yet.";
+      page.replaceChildren(...intro, el("p", "muted", empty));
       return;
     }
     const table = el("table", "table");
@@ -43,7 +63,7 @@
       body.append(row);
     }
     table.append(head, body);
-    page.replaceChildren(title, table);
+    page.replaceChildren(...intro, table);
   }
 
   function outputSection(label, text) {

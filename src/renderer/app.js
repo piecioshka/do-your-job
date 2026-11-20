@@ -9,12 +9,14 @@ function disableTabNavigation() {
   });
 }
 
-/** `#/commands/<id>` becomes `{ page: "command-edit", nav: "commands", id }`. */
+/** `#/commands/<id>` becomes `{ page: "command-edit", nav: "commands", id }`; `#/history?command=<id>` filters. */
 function parseRoute() {
-  const [first, second] = location.hash.replace(/^#\/?/, "").split("/");
+  const [path, query = ""] = location.hash.replace(/^#\/?/, "").split("?");
+  const [first, second] = path.split("/");
   if (first === "settings") return { page: "settings", nav: "settings" };
   if (first === "history") {
-    return second ? { page: "history-detail", nav: "history", id: second } : { page: "history", nav: "history" };
+    if (second) return { page: "history-detail", nav: "history", id: second };
+    return { page: "history", nav: "history", commandId: new URLSearchParams(query).get("command") };
   }
   if (first === "commands" && second) {
     return { page: "command-edit", nav: "commands", id: second === "new" ? null : second };
@@ -46,7 +48,7 @@ async function renderPage() {
   editView = null;
   if (route.page === "commands") await window.views.renderCommands(page);
   else if (route.page === "command-edit") editView = await window.views.renderCommandEdit(page, route.id);
-  else if (route.page === "history") await window.views.renderHistory(page);
+  else if (route.page === "history") await window.views.renderHistory(page, route.commandId);
   else if (route.page === "history-detail") await window.views.renderHistoryDetail(page, route.id);
   else if (route.page === "settings") await renderSettings();
 }

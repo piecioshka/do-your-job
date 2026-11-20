@@ -26,15 +26,11 @@
       event.stopPropagation();
       window.app.commands.run(command.id);
     });
-    // The main process asks for confirmation and refuses a running command.
-    const remove = button("Delete…", "button button-danger");
-    remove.classList.add("command-delete");
-    remove.disabled = running.has(command.id);
-    remove.addEventListener("click", (event) => {
-      event.stopPropagation();
-      window.app.commands.delete(command.id);
+    row.append(run);
+    row.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      window.app.commands.contextMenu(command.id);
     });
-    row.append(run, remove);
     row.addEventListener("click", () => {
       location.hash = `#/commands/${command.id}`;
     });

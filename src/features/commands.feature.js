@@ -1,4 +1,4 @@
-const { dialog, ipcMain } = require("electron");
+const { Menu, dialog, ipcMain } = require("electron");
 const {
   RUNTIMES,
   SUDO_HINT,
@@ -7,7 +7,7 @@ const {
   normalizeCommand,
   validateCommand,
 } = require("../helpers/commands.helper");
-const { getWindow } = require("./window.feature");
+const { getWindow, showWindow } = require("./window.feature");
 const { loadCommands, saveCommands } = require("./store.feature");
 
 /** IPC for the command list; `onChange` runs after every change of the saved list. */
@@ -37,7 +37,8 @@ function registerCommands({ runner, onChange }) {
     return { ok: true, errors: [], command };
   });
 
-  ipcMain.handle("commands:delete", async (_event, id) => {
+  /** Deletes after a native confirmation; a running command is never deleted. */
+  async function deleteCommand(id) {
     const target = loadCommands().find((item) => item.id === id);
     if (!target || runner.isRunning(id)) return false;
     const options = {
@@ -52,15 +53,46 @@ function registerCommands({ runner, onChange }) {
     if (response !== 0 || runner.isRunning(id)) return false;
     persist(loadCommands().filter((item) => item.id !== id));
     return true;
-  });
+  }
 
-  ipcMain.handle("commands:duplicate", (_event, id) => {
+  function duplicate(id) {
     const result = duplicateCommand(loadCommands(), id);
     if (!result) return null;
     persist(result.list);
     return result.copy;
-  });
+  }
 
+  function runCommand(id) {
+    const target = loadCommands().find((item) => item.id === id);
+    if (!target || runner.isRunning(id)) return false;
+    runner.run(target);
+    return true;
+  }
+
+  /** Native context menu for one row of the command list. */
+  function showContextMenu(id) {
+    const target = loadCommands().find((item) => item.id === id);
+    if (!target) return;
+    const running = runner.isRunning(id);
+    const menu = Menu.buildFromTemplate([
+      { label: running ? "Running…" : "Run", enabled: !running, click: () => runCommand(id) },
+      { label: "Edit…", click: () => showWindow(`commands/${id}`) },
+      {
+        label: "Duplicate",
+        click: () => {
+          const copy = duplicate(id);
+          if (copy) showWindow(`commands/${copy.id}`);
+        },
+      },
+      { type: "separator" },
+      { label: "Delete…", enabled: !running, click: () => deleteCommand(id) },
+    ]);
+    menu.popup({ window: getWindow() ?? undefined });
+  }
+
+  ipcMain.handle("commands:delete", (_event, id) => deleteCommand(id));
+  ipcMain.handle("commands:duplicate", (_event, id) => duplicate(id));
+  ipcMain.handle("commands:context-menu", (_event, id) => showContextMenu(id));
   ipcMain.handle("commands:reorder", (_event, ids) => {
     const list = loadCommands();
     const byId = new Map(list.map((item) => [item.id, item]));
@@ -71,12 +103,7 @@ function registerCommands({ runner, onChange }) {
     return true;
   });
 
-  ipcMain.handle("commands:run", (_event, id) => {
-    const target = loadCommands().find((item) => item.id === id);
-    if (!target || runner.isRunning(id)) return false;
-    runner.run(target);
-    return true;
-  });
+  ipcMain.handle("commands:run", (_event, id) => runCommand(id));
 }
 
 module.exports = { registerCommands };

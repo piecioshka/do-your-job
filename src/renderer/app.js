@@ -87,12 +87,12 @@ async function renderLoginItem(available) {
 }
 
 async function renderSettings() {
-  const info = await window.app.info();
+  const info = await window.views.appInfo();
   await Promise.all([renderLocations(), renderLoginItem(info.canUninstall)]);
 }
 
 async function renderInfo() {
-  const info = await window.app.info();
+  const info = await window.views.appInfo();
   // The version always carries the `v` prefix, in the top bar and in About.
   const version = `v${info.version}`;
   document.getElementById("app-version").textContent = version;

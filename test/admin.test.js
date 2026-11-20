@@ -13,8 +13,9 @@ const {
   osascriptArgs,
   isAdminCancel,
 } = require("../src/helpers/admin.helper");
+const { tmpDirEach } = require("./helpers/tmp-dir");
 
-const ROOT = path.join(__dirname, "..", "tmp", "test-admin-root");
+const root = tmpDirEach("admin-root");
 const RUN_ID = "0b8a1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d";
 const UID = process.getuid();
 
@@ -76,7 +77,7 @@ test("adminWrapper rejects a uid that is not a non-negative integer", () => {
   assert.throws(() => adminWrapper({ ...base, uid: 1.5 }), TypeError);
 });
 
-function wrapperFor(script, { pathValue = "/usr/bin:/bin", baseDir = ROOT } = {}) {
+function wrapperFor(script, { pathValue = "/usr/bin:/bin", baseDir = root() } = {}) {
   const dir = adminRunDir(RUN_ID, baseDir);
   const scriptFile = path.join(dir, "script.sh");
   const cmd = adminWrapper({
@@ -91,33 +92,21 @@ function wrapperFor(script, { pathValue = "/usr/bin:/bin", baseDir = ROOT } = {}
   return { dir, cmd };
 }
 
-function withRoot(fn) {
-  fs.rmSync(ROOT, { recursive: true, force: true });
-  fs.mkdirSync(ROOT, { recursive: true });
-  try {
-    return fn();
-  } finally {
-    fs.rmSync(ROOT, { recursive: true, force: true });
-  }
-}
-
 function runWrapper(script, options) {
-  return withRoot(() => {
-    const { dir, cmd } = wrapperFor(script, options);
-    const res = spawnSync("/bin/sh", ["-c", cmd], { encoding: "utf8" });
-    const read = (name) => fs.readFileSync(path.join(dir, name), "utf8");
-    const mode = (name) => fs.statSync(path.join(dir, name)).mode & 0o777;
-    return {
-      status: res.status,
-      out: read("out"),
-      err: read("err"),
-      pid: read("pid"),
-      code: read("code"),
-      script: fs.readFileSync(path.join(dir, "script.sh")),
-      modes: { dir: mode("."), script: mode("script.sh"), out: mode("out"), pid: mode("pid") },
-      owner: fs.statSync(dir).uid,
-    };
-  });
+  const { dir, cmd } = wrapperFor(script, options);
+  const res = spawnSync("/bin/sh", ["-c", cmd], { encoding: "utf8" });
+  const read = (name) => fs.readFileSync(path.join(dir, name), "utf8");
+  const mode = (name) => fs.statSync(path.join(dir, name)).mode & 0o777;
+  return {
+    status: res.status,
+    out: read("out"),
+    err: read("err"),
+    pid: read("pid"),
+    code: read("code"),
+    script: fs.readFileSync(path.join(dir, "script.sh")),
+    modes: { dir: mode("."), script: mode("script.sh"), out: mode("out"), pid: mode("pid") },
+    owner: fs.statSync(dir).uid,
+  };
 }
 
 test("adminWrapper captures output, pid and exit code in its own dir", () => {
@@ -143,62 +132,54 @@ test("adminWrapper delivers the script byte-identical (base64)", () => {
 });
 
 test("adminWrapper refuses to run when the dir already exists", () => {
-  withRoot(() => {
-    const marker = path.join(ROOT, "ran");
-    const { dir, cmd } = wrapperFor(`touch ${shellQuote(marker)}\n`);
-    fs.mkdirSync(dir);
-    const res = spawnSync("/bin/sh", ["-c", cmd], { encoding: "utf8" });
-    assert.equal(res.status, 90);
-    assert.match(res.stderr, /already exists/);
-    assert.equal(fs.existsSync(marker), false);
-    assert.deepEqual(fs.readdirSync(dir), []);
-  });
+  const marker = path.join(root(), "ran");
+  const { dir, cmd } = wrapperFor(`touch ${shellQuote(marker)}\n`);
+  fs.mkdirSync(dir);
+  const res = spawnSync("/bin/sh", ["-c", cmd], { encoding: "utf8" });
+  assert.equal(res.status, 90);
+  assert.match(res.stderr, /already exists/);
+  assert.equal(fs.existsSync(marker), false);
+  assert.deepEqual(fs.readdirSync(dir), []);
 });
 
 test("adminWrapper refuses a planted symlink", () => {
-  withRoot(() => {
-    const target = path.join(ROOT, "elsewhere");
-    fs.mkdirSync(target);
-    const { dir, cmd } = wrapperFor("echo hi\n");
-    fs.symlinkSync(target, dir);
-    const res = spawnSync("/bin/sh", ["-c", cmd], { encoding: "utf8" });
-    assert.equal(res.status, 90);
-    assert.deepEqual(fs.readdirSync(target), []);
-  });
+  const target = path.join(root(), "elsewhere");
+  fs.mkdirSync(target);
+  const { dir, cmd } = wrapperFor("echo hi\n");
+  fs.symlinkSync(target, dir);
+  const res = spawnSync("/bin/sh", ["-c", cmd], { encoding: "utf8" });
+  assert.equal(res.status, 90);
+  assert.deepEqual(fs.readdirSync(target), []);
 });
 
 test("the AppleScript quoting chain survives real osascript", { skip: !fs.existsSync("/usr/bin/osascript") }, () => {
   const script = 'echo "q\'uo\\"te" $((1+2)) `echo bt`\necho zażółć >&2\nexit 5\n';
-  withRoot(() => {
-    const { dir, cmd } = wrapperFor(script, { pathValue: '/a "b"/bin:/usr/bin:/bin' });
-    const res = spawnSync("/usr/bin/osascript", osascriptArgs(cmd, { admin: false }), { encoding: "utf8" });
-    // The job's exit code lands in `code`; the wrapper itself ends with a successful chown.
-    assert.equal(res.status, 0, res.stderr);
-    assert.equal(fs.statSync(dir).uid, UID);
-    const read = (name) => fs.readFileSync(path.join(dir, name), "utf8");
-    assert.equal(read("out"), "q'uo\"te 3 bt\n");
-    assert.equal(read("err"), "zażółć\n");
-    assert.equal(read("code"), "5\n");
-    assert.deepEqual(fs.readFileSync(path.join(dir, "script.sh")), Buffer.from(script, "utf8"));
-  });
+  const { dir, cmd } = wrapperFor(script, { pathValue: '/a "b"/bin:/usr/bin:/bin' });
+  const res = spawnSync("/usr/bin/osascript", osascriptArgs(cmd, { admin: false }), { encoding: "utf8" });
+  // The job's exit code lands in `code`; the wrapper itself ends with a successful chown.
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(fs.statSync(dir).uid, UID);
+  const read = (name) => fs.readFileSync(path.join(dir, name), "utf8");
+  assert.equal(read("out"), "q'uo\"te 3 bt\n");
+  assert.equal(read("err"), "zażółć\n");
+  assert.equal(read("code"), "5\n");
+  assert.deepEqual(fs.readFileSync(path.join(dir, "script.sh")), Buffer.from(script, "utf8"));
 });
 
 test("wrapper tools never resolve through the injected PATH", () => {
-  withRoot(() => {
-    const bin = path.join(ROOT, "evil bin");
-    const marker = path.join(ROOT, "pwned");
-    fs.mkdirSync(bin);
-    for (const tool of ["chmod", "chown", "mkdir", "base64", "sleep", "cat", "printf", "echo"]) {
-      fs.writeFileSync(path.join(bin, tool), `#!/bin/sh\necho ${tool} >> ${shellQuote(marker)}\n`, { mode: 0o755 });
-    }
-    const pathValue = `${bin}:/usr/bin:/bin`;
-    const { dir, cmd } = wrapperFor('echo "$PATH"\n', { pathValue });
-    const res = spawnSync("/bin/sh", ["-c", cmd], { encoding: "utf8", env: { ...process.env, PATH: pathValue } });
-    assert.equal(res.status, 0, res.stderr);
-    assert.equal(fs.existsSync(marker), false, fs.existsSync(marker) ? fs.readFileSync(marker, "utf8") : "");
-    assert.equal(fs.readFileSync(path.join(dir, "out"), "utf8"), pathValue + "\n");
-    assert.equal(fs.statSync(path.join(dir, "pid")).mode & 0o777, 0o644);
-  });
+  const bin = path.join(root(), "evil bin");
+  const marker = path.join(root(), "pwned");
+  fs.mkdirSync(bin);
+  for (const tool of ["chmod", "chown", "mkdir", "base64", "sleep", "cat", "printf", "echo"]) {
+    fs.writeFileSync(path.join(bin, tool), `#!/bin/sh\necho ${tool} >> ${shellQuote(marker)}\n`, { mode: 0o755 });
+  }
+  const pathValue = `${bin}:/usr/bin:/bin`;
+  const { dir, cmd } = wrapperFor('echo "$PATH"\n', { pathValue });
+  const res = spawnSync("/bin/sh", ["-c", cmd], { encoding: "utf8", env: { ...process.env, PATH: pathValue } });
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(fs.existsSync(marker), false, fs.existsSync(marker) ? fs.readFileSync(marker, "utf8") : "");
+  assert.equal(fs.readFileSync(path.join(dir, "out"), "utf8"), pathValue + "\n");
+  assert.equal(fs.statSync(path.join(dir, "pid")).mode & 0o777, 0o644);
 });
 
 test("adminKill uses absolute tool paths", () => {

@@ -6,8 +6,7 @@ const path = require("node:path");
 const { app, dialog, ipcMain, shell } = require("electron");
 const { appName, bundleId, dataDir } = require("../config");
 const { getWindow } = require("./window.feature");
-const { allowQuit } = require("./quit.feature");
-const { removeLoginItem } = require("./login-item.feature");
+const { setOpenAtLogin } = require("./login-item.feature");
 const {
   appLocations,
   bundlePath,
@@ -19,13 +18,20 @@ const {
 } = require("../helpers/app-info.helper");
 
 const isolated = Boolean(dataDir);
-const build = formatBuild(readBuildInfo(path.join(__dirname, "..")));
+
+// Computed on the first `app:info`, not at startup: a development run asks git synchronously.
+let build;
+
+function buildInfo() {
+  if (build === undefined) build = formatBuild(readBuildInfo(path.join(__dirname, "..")));
+  return build;
+}
 
 function appInfo() {
   return {
     name: appName,
     version: app.getVersion(),
-    build,
+    build: buildInfo(),
     canUninstall: app.isPackaged && bundlePath(app.getPath("exe")) !== null,
   };
 }
@@ -104,7 +110,7 @@ async function uninstall(runner) {
     return false;
   }
   const options = targetOptions(bundle);
-  removeLoginItem();
+  setOpenAtLogin(false);
   await trashTogether(uninstallTargets(options).filter((target) => existsSync(target)));
   const cleanup = spawn(
     "/bin/sh",
@@ -118,7 +124,7 @@ async function uninstall(runner) {
     { detached: true, stdio: "ignore" },
   );
   cleanup.unref();
-  allowQuit();
+  // stopAll() has ended every run, so the quit guard lets this quit through.
   app.quit();
   return true;
 }

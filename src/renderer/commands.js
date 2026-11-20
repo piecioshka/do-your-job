@@ -1,7 +1,7 @@
 "use strict";
 
 (() => {
-  const { el, button, setRunning } = window.views;
+  const { el, button, setRunning, commandsMeta } = window.views;
 
   function runtimeLabel(command, runtimes) {
     const runtime = runtimes.find((item) => item.id === command.runtime);
@@ -77,7 +77,7 @@
   async function renderCommands(page) {
     const [commands, meta, runningIds] = await Promise.all([
       window.app.commands.list(),
-      window.app.commands.meta(),
+      commandsMeta(),
       window.app.commands.running(),
     ]);
     const running = new Set(runningIds);

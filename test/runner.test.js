@@ -1,22 +1,24 @@
-const { test, beforeEach, afterEach } = require("node:test");
+const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { Runner } = require("../src/features/runner");
+const { makeCommand } = require("./helpers/fixtures");
+const { tmpDirEach } = require("./helpers/tmp-dir");
 
-const TEMP = path.join(__dirname, "..", "tmp", "test-runner");
+const temp = tmpDirEach("runner");
 // The fake admin runs as the user, so the per-run dir is owned by the user while it runs.
-const ADMIN_ROOT = path.join(__dirname, "..", "tmp", "test-admin-runner");
+const adminRoot = tmpDirEach("admin-runner");
 
 function cmd(id, script, extra = {}) {
-  return { id, name: id, runtime: "bash", interpreter: "", script, runAsAdmin: false, ...extra };
+  return makeCommand({ id, name: id, script, ...extra });
 }
 
 function makeRunner(options = {}) {
   return new Runner({
-    tempDir: TEMP,
-    adminBaseDir: ADMIN_ROOT,
+    tempDir: temp(),
+    adminBaseDir: adminRoot(),
     adminOwnerUid: process.getuid(),
     getEnv: async () => ({ ...process.env }),
     ...options,
@@ -33,18 +35,10 @@ function pgrep(pattern) {
 
 function adminPidFiles() {
   return fs
-    .readdirSync(ADMIN_ROOT)
-    .map((name) => path.join(ADMIN_ROOT, name, "pid"))
+    .readdirSync(adminRoot())
+    .map((name) => path.join(adminRoot(), name, "pid"))
     .filter((file) => fs.existsSync(file));
 }
-
-beforeEach(() => {
-  for (const dir of [TEMP, ADMIN_ROOT]) fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(ADMIN_ROOT, { recursive: true });
-});
-afterEach(() => {
-  for (const dir of [TEMP, ADMIN_ROOT]) fs.rmSync(dir, { recursive: true, force: true });
-});
 
 test("runs a successful command and cleans the temp dir", async () => {
   const runner = makeRunner();
@@ -53,7 +47,7 @@ test("runs a successful command and cleans the temp dir", async () => {
   assert.equal(result.run.exitCode, 0);
   assert.equal(result.run.commandId, "a");
   assert.equal(result.stdout, "hello\n");
-  assert.deepEqual(fs.readdirSync(TEMP), []);
+  assert.deepEqual(fs.readdirSync(temp()), []);
 });
 
 test("reports a failing command with stderr", async () => {
@@ -114,15 +108,15 @@ test("admin run collects output and exit code", async () => {
   assert.equal(result.run.status, "failed");
   assert.equal(result.run.exitCode, 2);
   assert.equal(result.stdout, "hi\n");
-  assert.deepEqual(fs.readdirSync(TEMP), []);
-  assert.deepEqual(fs.readdirSync(ADMIN_ROOT), []);
+  assert.deepEqual(fs.readdirSync(temp()), []);
+  assert.deepEqual(fs.readdirSync(adminRoot()), []);
 });
 
 test("admin run never writes the script into the user temp dir", async () => {
   let seen = null;
   const runner = makeRunner({
     spawnAdmin: (args, shellCommand) => {
-      seen = fs.readdirSync(TEMP);
+      seen = fs.readdirSync(temp());
       return spawnShell(args, shellCommand);
     },
   });
@@ -132,11 +126,11 @@ test("admin run never writes the script into the user temp dir", async () => {
 });
 
 test("admin run fails without running the script when its dir already exists", async () => {
-  const marker = path.join(ADMIN_ROOT, "ran");
+  const marker = path.join(adminRoot(), "ran");
   const runner = makeRunner({
     spawnAdmin: (args, shellCommand) => {
       const dir = shellCommand.match(/do-your-job-[0-9a-f-]{36}/)[0];
-      fs.mkdirSync(path.join(ADMIN_ROOT, dir));
+      fs.mkdirSync(path.join(adminRoot(), dir));
       return spawnShell(args, shellCommand);
     },
   });
@@ -199,15 +193,15 @@ test("a failing cleanup still ends the run", async () => {
 });
 
 test("leftovers older than the app start are removed on startup", () => {
-  fs.mkdirSync(TEMP, { recursive: true });
-  const old = path.join(TEMP, "old.sh");
-  const fresh = path.join(TEMP, "fresh.sh");
+  fs.mkdirSync(temp(), { recursive: true });
+  const old = path.join(temp(), "old.sh");
+  const fresh = path.join(temp(), "fresh.sh");
   fs.writeFileSync(old, "x");
   fs.writeFileSync(fresh, "x");
   const past = new Date(Date.now() - 3600 * 1000);
   fs.utimesSync(old, past, past);
   makeRunner({ startedAt: Date.now() - 60 * 1000 });
-  assert.deepEqual(fs.readdirSync(TEMP), ["fresh.sh"]);
+  assert.deepEqual(fs.readdirSync(temp()), ["fresh.sh"]);
 });
 
 test("admin cancel resolves null without finished event", async () => {
@@ -223,7 +217,7 @@ test("admin cancel resolves null without finished event", async () => {
   assert.equal(finished, 0);
   assert.equal(changes, 2);
   assert.equal(runner.isRunning("a"), false);
-  assert.deepEqual(fs.readdirSync(TEMP), []);
+  assert.deepEqual(fs.readdirSync(temp()), []);
 });
 
 test("admin stop ends the run", async () => {
@@ -347,21 +341,21 @@ test("a throwing finished listener does not break bookkeeping", async () => {
 test("a FIFO planted as an admin output file cannot hang the run", { timeout: 5000 }, async () => {
   const runner = makeRunner({
     spawnAdmin: (args, shellCommand) => {
-      const dir = path.join(ADMIN_ROOT, shellCommand.match(/do-your-job-[0-9a-f-]{36}/)[0]);
+      const dir = path.join(adminRoot(), shellCommand.match(/do-your-job-[0-9a-f-]{36}/)[0]);
       return spawn("/bin/sh", ["-c", `${shellCommand}; cd '${dir}' && rm out code && mkfifo out code`]);
     },
   });
   const result = await runner.run(cmd("a", "echo hi", { runAsAdmin: true }));
   assert.equal(result.stdout, "");
-  assert.deepEqual(fs.readdirSync(ADMIN_ROOT), []);
+  assert.deepEqual(fs.readdirSync(adminRoot()), []);
 });
 
 test("a pid behind a symlink is not trusted", async () => {
   let pidTarget = null;
   const runner = makeRunner({
     spawnAdmin: (args, shellCommand) => {
-      const dir = path.join(ADMIN_ROOT, shellCommand.match(/do-your-job-[0-9a-f-]{36}/)[0]);
-      pidTarget = path.join(ADMIN_ROOT, "real-pid");
+      const dir = path.join(adminRoot(), shellCommand.match(/do-your-job-[0-9a-f-]{36}/)[0]);
+      pidTarget = path.join(adminRoot(), "real-pid");
       fs.writeFileSync(pidTarget, "4242\n");
       fs.mkdirSync(dir);
       fs.symlinkSync(pidTarget, path.join(dir, "pid"));

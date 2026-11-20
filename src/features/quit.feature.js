@@ -1,13 +1,6 @@
 const { app, dialog } = require("electron");
 const { markQuitting } = require("./window.feature");
 
-let quitAllowed = false;
-
-/** Lets the next quit through without asking (the caller has already stopped every run). */
-function allowQuit() {
-  quitAllowed = true;
-}
-
 async function askAndStop(runner, count) {
   const { response } = await dialog.showMessageBox({
     type: "warning",
@@ -17,10 +10,8 @@ async function askAndStop(runner, count) {
     cancelId: 1,
   });
   if (response !== 0) return;
-  if (await runner.stopAll()) {
-    quitAllowed = true;
-    app.quit();
-  }
+  // After stopAll() nothing runs, so the guard below lets this quit through.
+  if (await runner.stopAll()) app.quit();
 }
 
 /** Asks before quitting while commands run; stops them all first when the user agrees. */
@@ -29,7 +20,7 @@ function registerQuitGuard(runner) {
 
   app.on("before-quit", (event) => {
     const count = runner.running().length;
-    if (quitAllowed || count === 0) {
+    if (count === 0) {
       markQuitting();
       return;
     }
@@ -44,4 +35,4 @@ function registerQuitGuard(runner) {
   });
 }
 
-module.exports = { allowQuit, registerQuitGuard };
+module.exports = { registerQuitGuard };

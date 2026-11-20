@@ -25,10 +25,6 @@ const SMALL_FILE_LIMIT = 64;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const empty = () => Buffer.alloc(0);
 
-function defaultSpawnAdmin(args) {
-  return spawn("/usr/bin/osascript", args);
-}
-
 /** Collects at most `limit` bytes of a stream and drops the rest. */
 function boundedCollector(limit = OUTPUT_LIMIT) {
   const chunks = [];
@@ -109,7 +105,7 @@ class Runner extends EventEmitter {
   constructor({
     tempDir,
     getEnv,
-    spawnAdmin = defaultSpawnAdmin,
+    spawnAdmin = (args) => spawn("/usr/bin/osascript", args),
     adminBaseDir = ADMIN_BASE_DIR,
     adminOwnerUid = 0,
     uid = os.userInfo().uid,
@@ -327,30 +323,20 @@ class Runner extends EventEmitter {
   /** Stops one run; false when the admin kill was cancelled or failed (the command keeps running). */
   async stop(commandId) {
     const entry = this.entries.get(commandId);
-    if (!entry) return true;
-    entry.stopRequested = true;
-    if (!entry.admin) {
-      entry.terminate?.();
-      await entry.done;
-      return true;
-    }
-    const pid = await this.readPid(entry);
-    if (pid === null) {
-      this.dismissAdminDialog(entry);
-      await entry.done;
-      return true;
-    }
-    if (!(await this.killAdmin([pid]))) {
-      entry.stopRequested = false;
-      return false;
-    }
-    await entry.done;
-    return true;
+    return entry ? this.stopEntries([entry]) : true;
   }
 
   /** Stops every run (one password dialog for all admin runs); false when the admin kill did not happen. */
   async stopAll() {
-    const entries = [...this.entries.values()];
+    return this.stopEntries([...this.entries.values()]);
+  }
+
+  /**
+   * The one stop routine: normal runs get SIGTERM, admin runs share one privileged kill of the pids read
+   * from their dirs, and an admin run without a pid (its password dialog is still open) has its dialog
+   * dismissed. When the privileged kill fails, those admin runs keep running and the result is false.
+   */
+  async stopEntries(entries) {
     if (entries.length === 0) return true;
     const admins = entries.filter((entry) => entry.admin);
     for (const entry of entries) {

@@ -24,11 +24,25 @@ function failedLabel(run) {
   return run.signal ? `Failed (signal ${run.signal})` : "Failed";
 }
 
+/** The result of a run as people read it, in the history and in notifications. */
+function runLabel(run) {
+  if (run.status === "done") return "Done";
+  if (run.status === "stopped") return "Stopped";
+  return failedLabel(run);
+}
+
 function notificationBody(run, last) {
-  let head = "Stopped";
-  if (run.status === "done") head = "Done";
-  else if (run.status === "failed") head = failedLabel(run);
+  const head = runLabel(run);
   return last ? `${head}\n${last}` : head;
 }
 
-module.exports = { MAX_RUNS, MAX_OUTPUT_BYTES, trimHistory, capOutput, lastLine, failedLabel, notificationBody };
+module.exports = {
+  MAX_RUNS,
+  MAX_OUTPUT_BYTES,
+  trimHistory,
+  capOutput,
+  lastLine,
+  failedLabel,
+  runLabel,
+  notificationBody,
+};

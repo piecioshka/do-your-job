@@ -1,5 +1,5 @@
 const { Notification } = require("electron");
-const { notifyIconPath } = require("../config");
+const { appIconPath } = require("../config");
 const { lastLine, notificationBody } = require("./history.helper");
 
 // Electron drops click events of a notification that was garbage collected.
@@ -16,7 +16,7 @@ function notifyRun({ run, stdout, stderr }, onClick) {
     const notification = new Notification({
       title: run.commandName,
       body: notificationBody(run, lastLine(stdout) || lastLine(stderr)),
-      icon: notifyIconPath,
+      icon: appIconPath,
       silent: true,
     });
     const release = () => alive.delete(notification);

@@ -3,15 +3,9 @@
 (() => {
   const { el, button, formatDateTime, formatDuration } = window.views;
 
-  function resultLabel(run) {
-    if (run.status === "done") return "Done";
-    if (run.status === "stopped") return "Stopped";
-    if (run.exitCode !== null && run.exitCode !== undefined) return `Failed (exit ${run.exitCode})`;
-    return run.signal ? `Failed (signal ${run.signal})` : "Failed";
-  }
-
+  /** `run.label` comes from the main process (`runLabel`). */
   function resultCell(run) {
-    return el("span", `result result-${run.status}`, resultLabel(run));
+    return el("span", `result result-${run.status}`, run.label);
   }
 
   function headerRow(labels) {

@@ -6,9 +6,18 @@ function kindOf(value) {
   return Array.isArray(value) ? "array" : typeof value;
 }
 
+/** The file's text, or `fallback` when it cannot be read. */
+function readTextOr(file, fallback = "") {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return fallback;
+  }
+}
+
 function readJson(file, fallback) {
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    const parsed = JSON.parse(readTextOr(file));
     return kindOf(parsed) === kindOf(fallback) ? parsed : fallback;
   } catch {
     return fallback;
@@ -22,4 +31,4 @@ function writeJsonAtomic(file, value) {
   fs.renameSync(tmp, file);
 }
 
-module.exports = { readJson, writeJsonAtomic };
+module.exports = { readJson, readTextOr, writeJsonAtomic };

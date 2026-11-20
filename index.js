@@ -15,7 +15,7 @@ if (!app.isPackaged && !headless) {
 const { broadcast, showWindow } = require("./src/features/window.feature");
 const { createTray, updateTrayMenu } = require("./src/features/tray.feature");
 const { registerSettings } = require("./src/features/settings.feature");
-const { registerCommands } = require("./src/features/commands.feature");
+const { registerCommands, runCommand } = require("./src/features/commands.feature");
 const { registerHistory } = require("./src/features/history.feature");
 const { initLoginItem, registerLoginItem } = require("./src/features/login-item.feature");
 const { registerQuitGuard } = require("./src/features/quit.feature");
@@ -37,10 +37,7 @@ async function main() {
   const runner = new Runner({ tempDir: path.join(app.getPath("temp"), "do-your-job"), getEnv: readLoginEnv });
   const routes = { manage: "commands", history: "history", settings: "settings" };
   const handlers = {
-    onCommand: (id) => {
-      const target = loadCommands().find((item) => item.id === id);
-      if (target) runner.run(target);
-    },
+    onCommand: (id) => runCommand(runner, id),
     onStop: (id) => runner.stop(id),
     onAction: (action) => showWindow(routes[action]),
   };

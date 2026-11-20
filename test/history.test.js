@@ -7,6 +7,7 @@ const {
   capOutput,
   lastLine,
   notificationBody,
+  runLabel,
 } = require("../src/helpers/history.helper");
 
 test("constants", () => {
@@ -63,4 +64,22 @@ test("notificationBody names the signal of a run that was not stopped", () => {
   );
   assert.equal(notificationBody({ ...base, status: "failed", exitCode: null, signal: null }, "x"), "Failed\nx");
   assert.equal(notificationBody({ ...base, status: "failed", exitCode: 1, signal: null }, ""), "Failed (exit 1)");
+});
+
+test("runLabel", () => {
+  const base = {
+    id: "1",
+    commandId: "c",
+    commandName: "n",
+    startedAt: "t",
+    durationMs: 1,
+    exitCode: null,
+    signal: null,
+  };
+  assert.equal(runLabel({ ...base, status: "done", exitCode: 0 }), "Done");
+  assert.equal(runLabel({ ...base, status: "stopped" }), "Stopped");
+  assert.equal(runLabel({ ...base, status: "failed", exitCode: 2 }), "Failed (exit 2)");
+  assert.equal(runLabel({ ...base, status: "failed", exitCode: 0 }), "Failed (exit 0)");
+  assert.equal(runLabel({ ...base, status: "failed", signal: "SIGSEGV" }), "Failed (signal SIGSEGV)");
+  assert.equal(runLabel({ ...base, status: "failed" }), "Failed");
 });

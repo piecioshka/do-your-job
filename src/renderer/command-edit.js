@@ -1,7 +1,7 @@
 "use strict";
 
 (() => {
-  const { el, button, setRunning } = window.views;
+  const { el, button, setRunning, commandsMeta } = window.views;
 
   function field(label, control, extraClass = "") {
     const wrapper = el("label", `field ${extraClass}`.trim());
@@ -21,7 +21,7 @@
   async function renderCommandEdit(page, id) {
     const [commands, meta, runningIds] = await Promise.all([
       window.app.commands.list(),
-      window.app.commands.meta(),
+      commandsMeta(),
       window.app.commands.running(),
     ]);
     const saved = id ? commands.find((item) => item.id === id) : null;

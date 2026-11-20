@@ -34,10 +34,16 @@ function parseAfter(stdout, index) {
   }
 }
 
+/** The only place that drops the helper keys; returns a copy. */
+function withoutHelperKeys(env) {
+  const result = { ...env };
+  for (const key of HELPER_KEYS) delete result[key];
+  return result;
+}
+
 function cleanEnv(parsed) {
   if (typeof parsed !== "object" || typeof parsed.PATH !== "string") return null;
-  for (const key of HELPER_KEYS) delete parsed[key];
-  return parsed;
+  return withoutHelperKeys(parsed);
 }
 
 // The dumped env contains DYJ_MARKER itself, so the last marker may sit inside the JSON:
@@ -52,19 +58,13 @@ function parseLoginEnv(stdout) {
   return null;
 }
 
-function withoutHelperKeys(env) {
-  const result = { ...env };
-  for (const key of HELPER_KEYS) delete result[key];
-  return result;
-}
-
 /** The app env (keeps launchd vars such as SSH_AUTH_SOCK) with the login shell's env on top. */
 function mergeEnv(baseEnv, loginEnv) {
   return withoutHelperKeys({ ...baseEnv, ...loginEnv });
 }
 
 function fallbackEnv(baseEnv) {
-  return withoutHelperKeys({ ...baseEnv, PATH: FALLBACK_PATH });
+  return mergeEnv(baseEnv, { PATH: FALLBACK_PATH });
 }
 
 /**

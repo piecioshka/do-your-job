@@ -12,7 +12,6 @@ module.exports = {
   /** Test hook: an isolated data folder (in `tmp/`) instead of the real `userData`. */
   dataDir: process.env.APP_DATA_DIR || null,
   appIconPath: path.join(root, "icons", "app-icon.png"),
-  notifyIconPath: path.join(root, "icons", "app-icon.png"),
   trayIconPath: path.join(root, "icons", "trayTemplate.png"), // "Template" suffix: macOS tints it for light and dark menu bars
   preloadPath: path.join(root, "src", "preload.js"),
   rendererPath: path.join(root, "src", "renderer", "index.html"),

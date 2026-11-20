@@ -1,15 +1,9 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { invocation, scriptExtension } = require("../src/helpers/runtimes.helper");
+const { makeCommand } = require("./helpers/fixtures");
 
-const make = (runtime, interpreter = "") => ({
-  id: "1",
-  name: "x",
-  runtime,
-  interpreter,
-  script: "s",
-  runAsAdmin: false,
-});
+const make = (runtime, interpreter = "") => makeCommand({ runtime, interpreter, script: "s" });
 
 test("invocation maps every runtime", () => {
   const f = "/p/s";

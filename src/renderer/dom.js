@@ -41,4 +41,22 @@ function formatDuration(ms) {
   return `${Math.floor(whole / 60)} min ${whole % 60} s`;
 }
 
-window.views = Object.assign(window.views || {}, { el, button, setRunning, formatDateTime, formatDuration });
+/** Calls `load` once and hands every caller the same promise. */
+function once(load) {
+  let promise = null;
+  return () => (promise ??= load());
+}
+
+// Neither changes while the app runs, so every view shares one request.
+const appInfo = once(() => window.app.info());
+const commandsMeta = once(() => window.app.commands.meta());
+
+window.views = Object.assign(window.views || {}, {
+  el,
+  button,
+  setRunning,
+  formatDateTime,
+  formatDuration,
+  appInfo,
+  commandsMeta,
+});

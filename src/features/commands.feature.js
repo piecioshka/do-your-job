@@ -5,10 +5,19 @@ const {
   SUDO_PATTERN,
   duplicateCommand,
   normalizeCommand,
+  reorderCommands,
   validateCommand,
 } = require("../helpers/commands.helper");
 const { getWindow, showWindow } = require("./window.feature");
-const { loadCommands, saveCommands } = require("./store.feature");
+const { findCommand, loadCommands, saveCommands } = require("./store.feature");
+
+/** Starts a saved command; false when `id` is unknown. A command that already runs is left alone by the runner. */
+function runCommand(runner, id) {
+  const target = findCommand(id);
+  if (!target) return false;
+  runner.run(target);
+  return true;
+}
 
 /** IPC for the command list; `onChange` runs after every change of the saved list. */
 function registerCommands({ runner, onChange }) {
@@ -39,7 +48,7 @@ function registerCommands({ runner, onChange }) {
 
   /** Deletes after a native confirmation; a running command is never deleted. */
   async function deleteCommand(id) {
-    const target = loadCommands().find((item) => item.id === id);
+    const target = findCommand(id);
     if (!target || runner.isRunning(id)) return false;
     const options = {
       type: "warning",
@@ -62,20 +71,13 @@ function registerCommands({ runner, onChange }) {
     return result.copy;
   }
 
-  function runCommand(id) {
-    const target = loadCommands().find((item) => item.id === id);
-    if (!target || runner.isRunning(id)) return false;
-    runner.run(target);
-    return true;
-  }
-
   /** Native context menu for one row of the command list. */
   function showContextMenu(id) {
-    const target = loadCommands().find((item) => item.id === id);
+    const target = findCommand(id);
     if (!target) return;
     const running = runner.isRunning(id);
     const menu = Menu.buildFromTemplate([
-      { label: running ? "Running…" : "Run", enabled: !running, click: () => runCommand(id) },
+      { label: running ? "Running…" : "Run", enabled: !running, click: () => runCommand(runner, id) },
       { label: "Edit…", click: () => showWindow(`commands/${id}`) },
       {
         label: "Duplicate",
@@ -94,16 +96,11 @@ function registerCommands({ runner, onChange }) {
   ipcMain.handle("commands:duplicate", (_event, id) => duplicate(id));
   ipcMain.handle("commands:context-menu", (_event, id) => showContextMenu(id));
   ipcMain.handle("commands:reorder", (_event, ids) => {
-    const list = loadCommands();
-    const byId = new Map(list.map((item) => [item.id, item]));
-    const wanted = [...new Set(Array.isArray(ids) ? ids : [])];
-    const ordered = wanted.filter((id) => byId.has(id)).map((id) => byId.get(id));
-    const rest = list.filter((item) => !wanted.includes(item.id));
-    persist([...ordered, ...rest]);
+    persist(reorderCommands(loadCommands(), ids));
     return true;
   });
 
-  ipcMain.handle("commands:run", (_event, id) => runCommand(id));
+  ipcMain.handle("commands:run", (_event, id) => runCommand(runner, id));
 }
 
-module.exports = { registerCommands };
+module.exports = { registerCommands, runCommand };

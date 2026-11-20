@@ -38,11 +38,8 @@ function validateCommand(cmd) {
   return errors;
 }
 
+/** A script that calls `sudo`; the edit form shows `SUDO_HINT` for it unless Run as administrator is on. */
 const SUDO_PATTERN = /(^|[\s;&|(])sudo(\s|$)/m;
-
-function needsSudoHint(script, runAsAdmin) {
-  return !runAsAdmin && SUDO_PATTERN.test(script);
-}
 
 /** A name for the copy that no command in `list` uses yet: "X (copy)", then "X (copy 2)", ... */
 function copyName(name, list) {
@@ -60,12 +57,24 @@ function duplicateCommand(list, id) {
   return { list: [...list.slice(0, index + 1), copy, ...list.slice(index + 1)], copy };
 }
 
+/**
+ * The list in the order of `ids`: duplicates and unknown ids are ignored, commands missing from `ids`
+ * keep their old order at the end.
+ */
+function reorderCommands(list, ids) {
+  const byId = new Map(list.map((item) => [item.id, item]));
+  const wanted = [...new Set(Array.isArray(ids) ? ids : [])];
+  const ordered = wanted.filter((id) => byId.has(id)).map((id) => byId.get(id));
+  const rest = list.filter((item) => !wanted.includes(item.id));
+  return [...ordered, ...rest];
+}
+
 module.exports = {
   RUNTIMES,
   SUDO_HINT,
   SUDO_PATTERN,
   normalizeCommand,
   validateCommand,
-  needsSudoHint,
   duplicateCommand,
+  reorderCommands,
 };

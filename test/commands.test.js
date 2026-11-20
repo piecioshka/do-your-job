@@ -24,6 +24,13 @@ test("RUNTIMES lists ids and labels in order", () => {
   );
 });
 
+test("every runtime highlight names a grammar in the vendored Prism bundle", () => {
+  const { prismjs } = require("../src/renderer/vendor/VERSIONS.json");
+  for (const runtime of RUNTIMES) {
+    if (runtime.highlight !== null) assert.ok(prismjs.languages.includes(runtime.highlight), runtime.id);
+  }
+});
+
 test("validateCommand accepts a valid command", () => {
   assert.deepEqual(validateCommand(valid), []);
 });

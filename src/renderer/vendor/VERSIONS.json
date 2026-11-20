@@ -1,0 +1,13 @@
+{
+  "prismjs": {
+    "version": "1.30.0",
+    "languages": [
+      "core",
+      "clike",
+      "javascript",
+      "bash",
+      "python",
+      "applescript"
+    ]
+  }
+}

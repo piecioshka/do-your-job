@@ -1,16 +1,17 @@
 const crypto = require("node:crypto");
 const path = require("node:path");
 
+/** `highlight` is the Prism grammar the script editor colors the runtime's code with (null: plain text). */
 const RUNTIMES = [
-  { id: "bash", label: "bash" },
-  { id: "zsh", label: "zsh" },
-  { id: "sh", label: "sh" },
-  { id: "fish", label: "fish" },
-  { id: "applescript", label: "AppleScript" },
-  { id: "jxa", label: "JavaScript for Automation" },
-  { id: "python3", label: "python3" },
-  { id: "node", label: "node" },
-  { id: "custom", label: "Custom interpreter" },
+  { id: "bash", label: "bash", highlight: "bash" },
+  { id: "zsh", label: "zsh", highlight: "bash" },
+  { id: "sh", label: "sh", highlight: "bash" },
+  { id: "fish", label: "fish", highlight: "bash" },
+  { id: "applescript", label: "AppleScript", highlight: "applescript" },
+  { id: "jxa", label: "JavaScript for Automation", highlight: "javascript" },
+  { id: "python3", label: "python3", highlight: "python" },
+  { id: "node", label: "node", highlight: "javascript" },
+  { id: "custom", label: "Custom interpreter", highlight: null },
 ];
 
 const SUDO_HINT = "sudo needs a terminal. Turn on Run as administrator and drop sudo.";

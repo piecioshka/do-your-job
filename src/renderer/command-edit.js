@@ -1,7 +1,7 @@
 "use strict";
 
 (() => {
-  const { el, button, setRunning, commandsMeta } = window.views;
+  const { el, button, setRunning, commandsMeta, createCodeEditor } = window.views;
 
   function field(label, control, extraClass = "") {
     const wrapper = el("label", `field ${extraClass}`.trim());
@@ -45,10 +45,9 @@
     interpreter.placeholder = "/absolute/path/to/interpreter";
     const interpreterField = field("Interpreter path", interpreter);
 
-    const script = el("textarea", "script");
-    script.rows = 12;
-    script.value = command.script;
-    script.spellcheck = false;
+    const highlightOf = (id) => meta.runtimes.find((item) => item.id === id)?.highlight ?? null;
+    const editor = createCodeEditor({ value: command.script, language: highlightOf(command.runtime) });
+    const script = editor.textarea;
     const admin = el("input");
     admin.type = "checkbox";
     admin.checked = command.runAsAdmin;
@@ -61,6 +60,7 @@
 
     const syncForm = () => {
       interpreterField.hidden = runtime.value !== "custom";
+      editor.setLanguage(highlightOf(runtime.value));
       hint.hidden = admin.checked || !sudoPattern.test(script.value);
     };
     for (const node of [runtime, script, admin]) node.addEventListener("input", syncForm);
@@ -150,7 +150,7 @@
       field("Name", name),
       field("Runtime", runtime),
       interpreterField,
-      field("Script", script),
+      field("Script", editor.root),
       hint,
       adminLabel,
       errors,

@@ -10,6 +10,12 @@
   --border: #d2d2d7;
   --accent: #0a66d8;
   --danger: #c4271c;
+  --code-comment: #6e7781;
+  --code-keyword: #a626a4;
+  --code-string: #2e7d32;
+  --code-number: #b35900;
+  --code-function: #0a5cc2;
+  --code-variable: #b3261e;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -21,6 +27,12 @@
     --border: #3a3a3d;
     --accent: #4c9bff;
     --danger: #ff6b5e;
+    --code-comment: #8b949e;
+    --code-keyword: #d68fe0;
+    --code-string: #98c379;
+    --code-number: #e5a265;
+    --code-function: #6cb6ff;
+    --code-variable: #ff8a80;
   }
 }
 
@@ -300,7 +312,7 @@ body {
 
 .input,
 .select,
-.script {
+.code-input {
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -312,7 +324,7 @@ body {
 
 .input:focus,
 .select:focus,
-.script:focus {
+.code-input:focus {
   border-color: var(--accent);
 }
 
@@ -330,11 +342,79 @@ body {
   background-position: right 10px center;
 }
 
-.script {
+/* The textarea and the highlighted layer under it must share every metric, or the colors drift off the text. */
+.code-editor {
+  position: relative;
+}
+
+.code-input,
+.code-layer {
+  margin: 0;
   padding: 8px;
+  border: 1px solid transparent;
   font-family: ui-monospace, Menlo, monospace;
   font-size: 12px;
+  line-height: 1.5;
+  tab-size: 2;
+  white-space: pre;
+}
+
+.code-input {
+  position: relative;
+  display: block;
   resize: vertical;
+  overflow: auto;
+  border-color: var(--border);
+  color: transparent;
+  caret-color: var(--fg);
+}
+
+.code-input::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.code-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--fg);
+  pointer-events: none;
+}
+
+.code-layer code {
+  font: inherit;
+}
+
+.token.comment,
+.token.shebang {
+  color: var(--code-comment);
+  font-style: italic;
+}
+
+.token.keyword,
+.token.builtin,
+.token.boolean {
+  color: var(--code-keyword);
+}
+
+.token.string,
+.token.char {
+  color: var(--code-string);
+}
+
+.token.number,
+.token.constant {
+  color: var(--code-number);
+}
+
+.token.function,
+.token.class-name {
+  color: var(--code-function);
+}
+
+.token.variable,
+.token.parameter {
+  color: var(--code-variable);
 }
 
 .check {

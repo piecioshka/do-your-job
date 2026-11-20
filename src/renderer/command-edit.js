@@ -66,22 +66,34 @@
     for (const node of [runtime, script, admin]) node.addEventListener("input", syncForm);
     syncForm();
 
+    // Leaving with unsaved changes is blocked; only Save, Discard or Delete leave on purpose.
+    const values = () => ({
+      name: name.value,
+      runtime: runtime.value,
+      interpreter: interpreter.value,
+      script: script.value,
+      runAsAdmin: admin.checked,
+    });
+    const initial = JSON.stringify(values());
+    const isDirty = () => JSON.stringify(values()) !== initial;
+    let leaving = false;
+    const leave = (hash) => {
+      leaving = true;
+      location.hash = hash;
+    };
+    const blocked = el("p", "hint", "Save or discard your changes first.");
+    blocked.setAttribute("role", "alert");
+    blocked.hidden = true;
+
     const save = button("Save", "button button-primary");
     save.addEventListener("click", async () => {
       // Disabled while saving, so a double click cannot create the command twice.
       if (save.disabled) return;
       save.disabled = true;
       try {
-        const result = await window.app.commands.save({
-          id: saved?.id,
-          name: name.value,
-          runtime: runtime.value,
-          interpreter: interpreter.value,
-          script: script.value,
-          runAsAdmin: admin.checked,
-        });
+        const result = await window.app.commands.save({ id: saved?.id, ...values() });
         if (result.ok) {
-          location.hash = "#/commands";
+          leave("#/commands");
           return;
         }
         errors.replaceChildren(...result.errors.map((message) => el("li", "", message)));
@@ -93,32 +105,45 @@
     const actions = el("div", "actions");
     actions.append(save);
     let runNow = null;
+    let duplicateButton = null;
     if (saved) {
       runNow = button("Run now");
       setRunning(runNow, runningIds.includes(saved.id), "Run now");
       runNow.addEventListener("click", () => window.app.commands.run(saved.id));
       const duplicate = button("Duplicate");
+      duplicateButton = duplicate;
       duplicate.addEventListener("click", async () => {
         if (duplicate.disabled) return;
         duplicate.disabled = true;
         try {
           const copy = await window.app.commands.duplicate(saved.id);
-          if (copy) location.hash = `#/commands/${copy.id}`;
+          if (copy) leave(`#/commands/${copy.id}`);
         } finally {
           duplicate.disabled = false;
         }
       });
       const remove = button("Delete…", "button button-danger");
       remove.addEventListener("click", async () => {
-        if (await window.app.commands.delete(saved.id)) location.hash = "#/commands";
+        if (await window.app.commands.delete(saved.id)) leave("#/commands");
       });
       actions.append(runNow, duplicate, remove);
     }
-    const cancel = button("Cancel");
-    cancel.addEventListener("click", () => {
-      location.hash = "#/commands";
-    });
-    actions.append(cancel);
+    const discard = button("Discard");
+    discard.addEventListener("click", () => leave("#/commands"));
+    actions.append(discard);
+
+    // Run now and Duplicate act on the saved version, so they wait until the edits are saved or discarded.
+    let running = saved ? runningIds.includes(saved.id) : false;
+    const syncActions = () => {
+      const dirty = isDirty();
+      if (runNow) {
+        setRunning(runNow, running, "Run now");
+        if (dirty) runNow.disabled = true;
+      }
+      if (duplicateButton) duplicateButton.disabled = dirty;
+      if (!dirty) blocked.hidden = true;
+    };
+    for (const node of [name, runtime, interpreter, script, admin]) node.addEventListener("input", syncActions);
 
     const form = el("div", "form");
     form.append(
@@ -129,14 +154,24 @@
       hint,
       adminLabel,
       errors,
+      blocked,
       actions,
     );
     page.replaceChildren(title, form);
 
+    syncActions();
+
     return {
       async refresh() {
-        if (!runNow) return;
-        setRunning(runNow, (await window.app.commands.running()).includes(saved.id), "Run now");
+        if (!saved) return;
+        running = (await window.app.commands.running()).includes(saved.id);
+        syncActions();
+      },
+      /** False (and shows why) while there are unsaved changes. */
+      canLeave() {
+        if (leaving || !isDirty()) return true;
+        blocked.hidden = false;
+        return false;
       },
     };
   }

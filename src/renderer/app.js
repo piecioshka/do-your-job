@@ -51,7 +51,15 @@ async function renderPage() {
   else if (route.page === "settings") await renderSettings();
 }
 
+let currentHash = location.hash;
+
 function render() {
+  // An edit form with unsaved changes keeps the window on it: undo the hash change without another event.
+  if (route.page === "command-edit" && location.hash !== currentHash && editView && !editView.canLeave()) {
+    history.replaceState(null, "", currentHash);
+    return;
+  }
+  currentHash = location.hash;
   route = parseRoute();
   showRoute();
   renderPage();

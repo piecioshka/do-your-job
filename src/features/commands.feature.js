@@ -2,7 +2,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { Menu, app, dialog, ipcMain, shell } = require("electron");
 const { exportEntries, exportFileName } = require("../helpers/export.helper");
-const { createZip } = require("../helpers/zip.helper");
+const { importSummary, planImport } = require("../helpers/import.helper");
+const { createZip, readZip } = require("../helpers/zip.helper");
 const {
   RUNTIMES,
   SUDO_HINT,
@@ -40,6 +41,31 @@ async function exportCommands() {
   fs.writeFileSync(filePath, createZip(exportEntries(commands)));
   shell.showItemInFolder(filePath);
   return true;
+}
+
+const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
+
+/** Shows a native message box, attached to the window when it is open. */
+function messageBox(options) {
+  const window = getWindow();
+  return window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options);
+}
+
+/** The files of a zip the user picks; null when cancelled. Errors carry a message for the user. */
+async function pickZip() {
+  const options = {
+    title: "Import scripts",
+    defaultPath: app.getPath("downloads"),
+    filters: [{ name: "Zip archive", extensions: ["zip"] }],
+    properties: ["openFile"],
+  };
+  const window = getWindow();
+  const { canceled, filePaths } = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  if (canceled || filePaths.length === 0) return null;
+  if (fs.statSync(filePaths[0]).size > MAX_IMPORT_BYTES) throw new Error("The zip file is too large");
+  return readZip(fs.readFileSync(filePaths[0]));
 }
 
 /** IPC for the command list; `onChange` runs after every change of the saved list. */
@@ -115,6 +141,23 @@ function registerCommands({ runner, onChange }) {
     menu.popup({ window: getWindow() ?? undefined });
   }
 
+  /** Adds the commands from a zip (made by Export, or loose scripts) to the end of the list. */
+  async function importCommands() {
+    let files;
+    try {
+      files = await pickZip();
+    } catch (error) {
+      await messageBox({ type: "error", message: "Cannot import this file", detail: error.message });
+      return 0;
+    }
+    if (!files) return 0;
+    const plan = planImport(files, loadCommands());
+    if (plan.added.length > 0) persist([...loadCommands(), ...plan.added]);
+    const { message, detail } = importSummary(plan);
+    await messageBox({ type: plan.added.length > 0 ? "info" : "warning", message, detail });
+    return plan.added.length;
+  }
+
   ipcMain.handle("commands:delete", (_event, id) => deleteCommand(id));
   ipcMain.handle("commands:duplicate", (_event, id) => duplicate(id));
   ipcMain.handle("commands:context-menu", (_event, id) => showContextMenu(id));
@@ -125,6 +168,7 @@ function registerCommands({ runner, onChange }) {
 
   ipcMain.handle("commands:run", (_event, id) => runCommand(runner, id));
   ipcMain.handle("commands:export", () => exportCommands());
+  ipcMain.handle("commands:import", () => importCommands());
 }
 
 module.exports = { registerCommands, runCommand };

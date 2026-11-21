@@ -70,4 +70,59 @@ function createZip(entries, date = new Date()) {
   return Buffer.concat([...locals, directory, end]);
 }
 
-module.exports = { createZip };
+const MAX_ENTRIES = 1000;
+
+/** Offset of the end-of-central-directory record; it sits in the last 22 bytes plus a comment of up to 64 KiB. */
+function findEndOfCentral(buffer) {
+  const stop = Math.max(0, buffer.length - 22 - 0xffff);
+  for (let at = buffer.length - 22; at >= stop; at--) {
+    if (buffer.readUInt32LE(at) === END_OF_CENTRAL) return at;
+  }
+  throw new Error("Not a zip file");
+}
+
+/**
+ * The files of a zip archive as [{ name, data }] (directories left out), stored or deflated entries only.
+ * Throws on encrypted, ZIP64 or damaged archives and when the files would unpack to more than `maxBytes`.
+ */
+function readZip(buffer, { maxBytes = 10 * 1024 * 1024 } = {}) {
+  if (buffer.length < 22) throw new Error("Not a zip file");
+  const end = findEndOfCentral(buffer);
+  const count = buffer.readUInt16LE(end + 10);
+  if (count > MAX_ENTRIES) throw new Error("Too many files in the zip");
+  let at = buffer.readUInt32LE(end + 16);
+  let total = 0;
+  const files = [];
+  for (let i = 0; i < count; i++) {
+    if (at + 46 > buffer.length || buffer.readUInt32LE(at) !== CENTRAL_HEADER) throw new Error("Damaged zip file");
+    const flags = buffer.readUInt16LE(at + 8);
+    const method = buffer.readUInt16LE(at + 10);
+    const crc = buffer.readUInt32LE(at + 16);
+    const packedSize = buffer.readUInt32LE(at + 20);
+    const size = buffer.readUInt32LE(at + 24);
+    const nameLength = buffer.readUInt16LE(at + 28);
+    const name = buffer.toString("utf8", at + 46, at + 46 + nameLength);
+    const local = buffer.readUInt32LE(at + 42);
+    at += 46 + nameLength + buffer.readUInt16LE(at + 30) + buffer.readUInt16LE(at + 32);
+    if (name.endsWith("/")) continue;
+    if (flags & 1) throw new Error("Encrypted zip files are not supported");
+    if (size === 0xffffffff || packedSize === 0xffffffff) throw new Error("ZIP64 files are not supported");
+    total += size;
+    if (total > maxBytes) throw new Error("The zip file is too large");
+    if (local + 30 > buffer.length || buffer.readUInt32LE(local) !== LOCAL_HEADER) throw new Error("Damaged zip file");
+    const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
+    const packed = buffer.subarray(start, start + packedSize);
+    let data;
+    if (method !== 0 && method !== DEFLATE) throw new Error(`Unsupported compression in ${name}`);
+    try {
+      data = method === 0 ? Buffer.from(packed) : zlib.inflateRawSync(packed, { maxOutputLength: Math.max(size, 1) });
+    } catch {
+      throw new Error(`Damaged file in the zip: ${name}`);
+    }
+    if (data.length !== size || zlib.crc32(data) !== crc) throw new Error(`Damaged file in the zip: ${name}`);
+    files.push({ name, data });
+  }
+  return files;
+}
+
+module.exports = { createZip, readZip };

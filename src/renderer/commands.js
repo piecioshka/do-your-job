@@ -80,6 +80,24 @@
     });
   }
 
+  /** On click runs `work` with the button disabled and labeled `busyLabel`, then restores it. */
+  function whileBusy(node, busyLabel, work) {
+    node.addEventListener("click", async () => {
+      if (node.disabled) return;
+      const idleLabel = node.textContent;
+      node.disabled = true;
+      node.textContent = busyLabel;
+      node.setAttribute("aria-busy", "true");
+      try {
+        await work();
+      } finally {
+        node.disabled = false;
+        node.textContent = idleLabel;
+        node.removeAttribute("aria-busy");
+      }
+    });
+  }
+
   async function renderCommands(page) {
     const [commands, meta, runningIds] = await Promise.all([
       window.app.commands.list(),
@@ -97,21 +115,12 @@
     const exportButton = button("Export…");
     exportButton.disabled = commands.length === 0;
     exportButton.title = "Save all scripts to a zip file";
-    exportButton.addEventListener("click", async () => {
-      if (exportButton.disabled) return;
-      exportButton.disabled = true;
-      exportButton.textContent = "Exporting…";
-      exportButton.setAttribute("aria-busy", "true");
-      try {
-        await window.app.commands.export();
-      } finally {
-        exportButton.disabled = false;
-        exportButton.textContent = "Export…";
-        exportButton.removeAttribute("aria-busy");
-      }
-    });
+    whileBusy(exportButton, "Exporting…", () => window.app.commands.export());
+    const importButton = button("Import…");
+    importButton.title = "Add scripts from a zip file";
+    whileBusy(importButton, "Importing…", () => window.app.commands.import());
     const headerActions = el("div", "page-header-actions");
-    headerActions.append(exportButton, add);
+    headerActions.append(importButton, exportButton, add);
     header.append(headerActions);
 
     const children = [header];

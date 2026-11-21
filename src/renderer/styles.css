@@ -317,7 +317,7 @@ body {
 
 .input,
 .select,
-.code-input {
+.code-editor {
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -329,7 +329,7 @@ body {
 
 .input:focus,
 .select:focus,
-.code-input:focus {
+.code-editor:focus-within {
   border-color: var(--accent);
 }
 
@@ -347,16 +347,25 @@ body {
   background-position: right 10px center;
 }
 
-/* The textarea and the highlighted layer under it must share every metric, or the colors drift off the text. */
+/* The textarea, the highlighted layer under it and the line numbers share every metric, or they drift apart. */
 .code-editor {
+  display: flex;
+  overflow: hidden;
+}
+
+.code-area {
   position: relative;
+  flex: 1;
+  min-width: 0;
 }
 
 .code-input,
-.code-layer {
+.code-layer,
+.code-gutter-sizer,
+.code-gutter-lines {
   margin: 0;
   padding: 8px;
-  border: 1px solid transparent;
+  border: 0;
   font-family: ui-monospace, Menlo, monospace;
   font-size: 12px;
   line-height: 1.5;
@@ -364,18 +373,50 @@ body {
   white-space: pre;
 }
 
+.code-gutter {
+  position: relative;
+  flex: none;
+  min-width: 4ch;
+  border-right: 1px solid var(--border);
+  background: var(--bg-topbar);
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+.code-gutter-sizer {
+  height: 0;
+  padding-block: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.code-gutter-lines {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
 .code-input {
   position: relative;
   display: block;
+  width: 100%;
   resize: vertical;
   overflow: auto;
-  border-color: var(--border);
+  outline: none;
+  background: transparent;
   color: transparent;
   caret-color: var(--fg);
 }
 
 .code-input::selection {
   background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* Extra room at the bottom, so these layers can scroll as far as the textarea with its scrollbar. */
+.code-layer,
+.code-gutter-lines {
+  padding-bottom: 32px;
 }
 
 .code-layer {

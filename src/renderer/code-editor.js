@@ -6,10 +6,18 @@
 
   /**
    * A plain textarea over a highlighted copy of its text: typing, undo and selection stay native,
-   * Prism only paints the layer underneath. `language` is a Prism grammar name or null for plain text.
+   * Prism only paints the layer underneath, line numbers run in a gutter on the left.
+   * `language` is a Prism grammar name or null for plain text.
    */
   function createCodeEditor({ value, language = null, rows = 12 }) {
     const root = el("div", "code-editor");
+    // The gutter takes its width from `sizer` (the highest number) and its height from the editor, never from the lines.
+    const gutter = el("div", "code-gutter");
+    gutter.setAttribute("aria-hidden", "true");
+    const sizer = el("div", "code-gutter-sizer");
+    const lines = el("div", "code-gutter-lines");
+    gutter.append(sizer, lines);
+    const area = el("div", "code-area");
     const layer = el("pre", "code-layer");
     layer.setAttribute("aria-hidden", "true");
     const code = el("code");
@@ -23,6 +31,15 @@
     textarea.setAttribute("autocapitalize", "off");
     textarea.value = value;
 
+    let lineCount = 0;
+    const numberLines = () => {
+      const count = textarea.value.split("\n").length;
+      if (count === lineCount) return;
+      lineCount = count;
+      sizer.textContent = String(count);
+      lines.textContent = Array.from({ length: count }, (_, index) => index + 1).join("\n");
+    };
+
     let grammarName; // undefined until the first setLanguage, so that call always paints
     const paint = () => {
       // A trailing newline needs a character after it, or the layer ends one line short of the textarea.
@@ -33,10 +50,12 @@
     };
     const syncScroll = () => {
       layer.scrollTop = textarea.scrollTop;
+      lines.scrollTop = textarea.scrollTop;
       layer.scrollLeft = textarea.scrollLeft;
     };
 
     textarea.addEventListener("input", () => {
+      numberLines();
       paint();
       syncScroll();
     });
@@ -48,7 +67,9 @@
       document.execCommand("insertText", false, INDENT);
     });
 
-    root.append(layer, textarea);
+    area.append(layer, textarea);
+    root.append(gutter, area);
+    numberLines();
     const setLanguage = (name) => {
       if (name === grammarName) return;
       grammarName = name;

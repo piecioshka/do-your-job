@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld("app", {
     reorder: (ids) => ipcRenderer.invoke("commands:reorder", ids),
     run: (id) => ipcRenderer.invoke("commands:run", id),
     running: () => ipcRenderer.invoke("commands:running"),
+    export: () => ipcRenderer.invoke("commands:export"),
     onChanged: (callback) => subscribe("commands:changed", callback),
   },
   history: {

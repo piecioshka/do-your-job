@@ -94,7 +94,25 @@
     add.addEventListener("click", () => {
       location.hash = "#/commands/new";
     });
-    header.append(add);
+    const exportButton = button("Export…");
+    exportButton.disabled = commands.length === 0;
+    exportButton.title = "Save all scripts to a zip file";
+    exportButton.addEventListener("click", async () => {
+      if (exportButton.disabled) return;
+      exportButton.disabled = true;
+      exportButton.textContent = "Exporting…";
+      exportButton.setAttribute("aria-busy", "true");
+      try {
+        await window.app.commands.export();
+      } finally {
+        exportButton.disabled = false;
+        exportButton.textContent = "Export…";
+        exportButton.removeAttribute("aria-busy");
+      }
+    });
+    const headerActions = el("div", "page-header-actions");
+    headerActions.append(exportButton, add);
+    header.append(headerActions);
 
     const children = [header];
     if (commands.length === 0) {

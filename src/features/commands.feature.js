@@ -1,4 +1,8 @@
-const { Menu, dialog, ipcMain } = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
+const { Menu, app, dialog, ipcMain, shell } = require("electron");
+const { exportEntries, exportFileName } = require("../helpers/export.helper");
+const { createZip } = require("../helpers/zip.helper");
 const {
   RUNTIMES,
   SUDO_HINT,
@@ -16,6 +20,25 @@ function runCommand(runner, id) {
   const target = findCommand(id);
   if (!target) return false;
   runner.run(target);
+  return true;
+}
+
+/** Saves every command's script to a zip the user picks; false when cancelled or there is nothing to export. */
+async function exportCommands() {
+  const commands = loadCommands();
+  if (commands.length === 0) return false;
+  const options = {
+    title: "Export scripts",
+    defaultPath: path.join(app.getPath("downloads"), exportFileName()),
+    filters: [{ name: "Zip archive", extensions: ["zip"] }],
+  };
+  const window = getWindow();
+  const { canceled, filePath } = window
+    ? await dialog.showSaveDialog(window, options)
+    : await dialog.showSaveDialog(options);
+  if (canceled || !filePath) return false;
+  fs.writeFileSync(filePath, createZip(exportEntries(commands)));
+  shell.showItemInFolder(filePath);
   return true;
 }
 
@@ -101,6 +124,7 @@ function registerCommands({ runner, onChange }) {
   });
 
   ipcMain.handle("commands:run", (_event, id) => runCommand(runner, id));
+  ipcMain.handle("commands:export", () => exportCommands());
 }
 
 module.exports = { registerCommands, runCommand };

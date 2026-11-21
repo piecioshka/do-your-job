@@ -220,6 +220,11 @@ body {
   margin-bottom: 16px;
 }
 
+.page-header-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .page-header .page-title {
   margin: 0;
 }

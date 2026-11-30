@@ -3,6 +3,7 @@ const path = require("node:path");
 const { app } = require("electron");
 const { readJson, readTextOr, writeJsonAtomic } = require("../helpers/json-file.helper");
 const { trimHistory } = require("../helpers/history.helper");
+const { defaultCommands } = require("../helpers/default-commands.helper");
 
 const file = (name) => path.join(app.getPath("userData"), name);
 const runsDir = () => path.join(app.getPath("userData"), "runs");
@@ -12,7 +13,9 @@ const outputFile = (id, stream) => path.join(runsDir(), `${id}.${stream}`);
 let commandsCache = null;
 let historyCache = null;
 
+/** A first launch (no commands file yet) starts with the default commands; an emptied list stays empty. */
 function loadCommands() {
+  if (!commandsCache && !fs.existsSync(file("commands.json"))) saveCommands(defaultCommands());
   commandsCache ??= readJson(file("commands.json"), []);
   return [...commandsCache];
 }

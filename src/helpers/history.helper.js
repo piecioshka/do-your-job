@@ -37,7 +37,9 @@ function runLabel(run) {
   return failedLabel(run);
 }
 
+/** A successful run shows only its last output line; other results lead with their status. */
 function notificationBody(run, last) {
+  if (run.status === "done" && last) return last;
   const head = runLabel(run);
   return last ? `${head}\n${last}` : head;
 }

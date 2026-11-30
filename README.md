@@ -31,6 +31,7 @@ Save the commands you run again and again, then start them from the tray icon wi
 - 🔔 Notification when a run ends _(name, result and the last line of output)_
 - 📜 History of the last 50 runs _(full stdout and stderr, exit code, duration and the script as it ran)_
 - 🔎 History of one command straight from the command list
+- 🧹 Clear history _(every run, or only the runs of one command, after a confirmation)_
 - ✏️ Add, edit, duplicate, reorder and delete commands in a window _(no config files)_
 - 📦 Export all commands to a zip file and import them back _(move them to another Mac)_
 - 🚀 Open at login _(on by default)_

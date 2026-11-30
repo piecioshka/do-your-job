@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { app } = require("electron");
 const { readJson, readTextOr, writeJsonAtomic } = require("../helpers/json-file.helper");
-const { trimHistory } = require("../helpers/history.helper");
+const { partitionRuns, trimHistory } = require("../helpers/history.helper");
 const { defaultCommands } = require("../helpers/default-commands.helper");
 
 const file = (name) => path.join(app.getPath("userData"), name);
@@ -52,9 +52,22 @@ function addRun({ run, script = "", stdout, stderr }) {
   for (const name of RUN_FILES) fs.writeFileSync(outputFile(run.id, name), contents[name]);
   const { kept, removed } = trimHistory([run, ...loadHistory()]);
   saveHistory(kept);
-  for (const old of removed) {
+  removeRunFiles(removed);
+}
+
+function removeRunFiles(runs) {
+  for (const old of runs) {
     for (const name of RUN_FILES) fs.rmSync(outputFile(old.id, name), { force: true });
   }
+}
+
+/** Deletes every run, or only the runs of `commandId`, with their files; returns how many went. */
+function clearHistory(commandId = null) {
+  const { kept, removed } = partitionRuns(loadHistory(), commandId);
+  if (removed.length === 0) return 0;
+  saveHistory(kept);
+  removeRunFiles(removed);
+  return removed.length;
 }
 
 /** Runs stored before scripts were kept have no script file; their `script` is "". */
@@ -69,6 +82,7 @@ function findCommand(id) {
 
 module.exports = {
   addRun,
+  clearHistory,
   findCommand,
   loadCommands,
   loadHistory,

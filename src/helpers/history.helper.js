@@ -7,6 +7,12 @@ function trimHistory(entries, max = MAX_RUNS) {
   return { kept: entries.slice(0, max), removed: entries.slice(max) };
 }
 
+/** Splits runs into kept and removed: every run, or only the runs of `commandId` when it is given. */
+function partitionRuns(entries, commandId = null) {
+  const removes = (run) => commandId === null || run.commandId === commandId;
+  return { kept: entries.filter((run) => !removes(run)), removed: entries.filter(removes) };
+}
+
 function capOutput(buffer) {
   if (buffer.length <= MAX_OUTPUT_BYTES) return buffer.toString("utf8");
   return buffer.subarray(0, MAX_OUTPUT_BYTES).toString("utf8") + TRUNCATED;
@@ -40,6 +46,7 @@ module.exports = {
   MAX_RUNS,
   MAX_OUTPUT_BYTES,
   trimHistory,
+  partitionRuns,
   capOutput,
   lastLine,
   failedLabel,

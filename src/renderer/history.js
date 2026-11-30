@@ -29,8 +29,17 @@
   async function renderHistory(page, commandId = null) {
     const all = await window.app.history.list();
     const runs = commandId ? all.filter((run) => run.commandId === commandId) : all;
-    const title = el("h2", "page-title", "History");
-    const intro = [title];
+    const header = el("div", "page-header");
+    header.append(el("h2", "page-title", "History"));
+    if (runs.length > 0) {
+      const clear = button("Clear history", "button button-danger");
+      clear.title = commandId ? "Delete the runs of this command" : "Delete every run";
+      clear.addEventListener("click", () => window.app.history.clear(commandId));
+      const actions = el("div", "page-header-actions");
+      actions.append(clear);
+      header.append(actions);
+    }
+    const intro = [header];
     if (commandId) {
       const commands = await window.app.commands.list();
       const name = commands.find((item) => item.id === commandId)?.name ?? runs[0]?.commandName ?? commandId;

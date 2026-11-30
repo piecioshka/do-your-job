@@ -48,7 +48,7 @@ async function main() {
 
   registerSettings(runner);
   registerLoginItem();
-  registerHistory();
+  registerHistory({ onChange: () => broadcast("history:changed") });
   registerCommands({ runner, onChange: refresh });
   registerQuitGuard(runner);
   initLoginItem();

@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld("app", {
   history: {
     list: () => ipcRenderer.invoke("history:list"),
     get: (id) => ipcRenderer.invoke("history:get", id),
+    clear: (commandId) => ipcRenderer.invoke("history:clear", commandId ?? null),
     onChanged: (callback) => subscribe("history:changed", callback),
   },
   loginItem: {

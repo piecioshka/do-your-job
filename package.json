@@ -16,6 +16,7 @@
     "predist": "node scripts/build-info.js",
     "dist": "electron-builder --mac",
     "install:app": "./scripts/install-app.sh",
+    "screenshots": "node scripts/screenshots.js",
     "ci": "npm run format:check && npm test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

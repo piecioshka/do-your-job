@@ -24,6 +24,7 @@ Launch the app from scripts with `env -u ELECTRON_RUN_AS_NODE`: a terminal insid
 | `npm run ci`          | Everything the CI workflow runs: `format:check` and `test` (also the `pre-push` hook)                  |
 | `npm run dist`        | Writes `src/build-info.json` (`predist`) and builds `*.dmg` and `*.zip` into `dist/`                   |
 | `npm run install:app` | Builds the app (`--dir`) and replaces `/Applications/Do Your Job.app` (`NO_OPEN=1` skips launching it) |
+| `npm run screenshots` | Regenerates `docs/screenshots/*.png` from made-up data (see below)                                     |
 | `npm run format`      | Formats every file with Prettier                                                                       |
 
 ## Architecture
@@ -42,6 +43,7 @@ The code is split in three layers, and a file's suffix says which one it belongs
 | `src/renderer/`                 | The page: top bar with the version, Commands, Edit, History and Settings views (hashes) |
 | `src/features/store.feature.js` | Storage in `userData`: `commands.json`, `history.json`, `prefs.json`, `runs/`           |
 | `scripts/build-info.js`         | Writes the commit and its date to `src/build-info.json` for the packaged app            |
+| `scripts/screenshots.js`        | Takes the README screenshots in a hidden window, on made-up data                        |
 | `scripts/install-app.sh`        | Builds and installs the app into `/Applications`                                        |
 | `electron-builder.json5`        | Packaging config (ad hoc signing)                                                       |
 
@@ -70,6 +72,16 @@ The code is split in three layers, and a file's suffix says which one it belongs
 - Admin commands run as root, so Stop runs a second privileged `kill` of the recorded process group. That asks for the password once more; cancelling it (or any failure of that call) leaves the command running. The PID is trusted only from a root-owned file, and only PIDs above 1 are ever killed.
 - Quit while commands run asks first. "Stop and quit" stops every run (one password dialog for all admin runs together) and then quits.
 
+## Export and import
+
+- **Export** writes `do-your-job-scripts-YYYY-MM-DD.zip`: one script file per command, named after the command (path separators and control characters replaced, `" (2)"` for repeated names; shell scripts executable), plus `commands.json` with the full list (runtimes, interpreters, admin mode).
+- **Import** reads a zip and only adds commands, never replaces existing ones. With `commands.json` it takes the settings from it, and a script file next to it named the way Export names it wins over the script in the JSON, so scripts edited by hand in the archive count. Without `commands.json` every loose script becomes a command: the name from the file name, the runtime from the extension (`.sh`/`.bash`, `.zsh`, `.fish`, `.applescript`, `.py`, `.js` as node). `__MACOSX/` and hidden files are skipped.
+- Imported commands get fresh ids. Incomplete ones and exact copies of commands already in the list are left out, and a dialog says how many were added, skipped as invalid and skipped as duplicates.
+
+## Script editor
+
+The editor is a plain `<textarea>` over a highlighted copy of its text (`src/renderer/code-editor.js`), so typing, undo and selection stay native; the line numbers sit in a gutter next to it. Highlighting uses Prism, vendored in `src/renderer/vendor/` (`npm run vendor`, versions in `VERSIONS.json`), with one grammar per runtime.
+
 ## Settings
 
 The settings view ends with three sections, in this order: **Data** (every place the app keeps files, each with _Show in Finder_), **Uninstall** and **About** (version and build). App-specific settings (Open at login) go above them.
@@ -79,3 +91,7 @@ Uninstall only works in the packaged app: a development run disables the button 
 ## Testing
 
 `npm test` runs `node --test "test/**/*.test.js"`: unit tests of the helpers and the runner. There are no end-to-end tests, by decision: the risky logic (quoting, runtimes, the admin wrapper, the runner) is kept in tested helpers and covered by unit tests. `.husky/pre-push` and CI both run `npm run ci`.
+
+## Screenshots
+
+`npm run screenshots` regenerates `docs/screenshots/<view>.png` (Commands, Edit, History, run details, Settings) without showing a window. The app runs with `APP_HEADLESS=1` and an isolated data folder in `tmp/screenshots-data`, filled with made-up commands, runs and output. The script loads before `index.js` (`NODE_OPTIONS=--require`) and stubs the IPC handlers that would show real paths, the real build or the real login item. Run it after every UI change and commit the new images.

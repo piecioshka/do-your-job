@@ -18,20 +18,35 @@ Save the commands you run again and again, then start them from the tray icon wi
 
 </div>
 
+![Commands view with saved commands, their runtimes and the admin badge](./docs/screenshots/commands.png)
+
 ## Features ✨
 
 - ▶️ One click in the menu bar runs a saved command _(no Terminal window)_
 - 🧰 Many runtimes _(bash, zsh, sh, fish, AppleScript, JavaScript for Automation, python3, node, or your own interpreter)_
+- 🎨 Script editor with syntax highlighting per runtime and line numbers
 - 🔐 Run as administrator _(the native macOS password dialog, the password is never stored)_
 - 🛑 Stop a running command from the tray _(also admin ones, with one more password prompt)_
 - 🧭 Your login shell's `PATH` _(Homebrew tools work, even though the app starts without it)_
 - 🔔 Notification when a run ends _(name, result and the last line of output)_
-- 📜 History of the last 50 runs _(full stdout and stderr, exit code and duration)_
+- 📜 History of the last 50 runs _(full stdout and stderr, exit code, duration and the script as it ran)_
+- 🔎 History of one command straight from the command list
 - ✏️ Add, edit, duplicate, reorder and delete commands in a window _(no config files)_
+- 📦 Export all commands to a zip file and import them back _(move them to another Mac)_
 - 🚀 Open at login _(on by default)_
 - 🗂️ Settings that list every place the app keeps files on disk _(each with Show in Finder)_
 - 🗑️ Uninstall from the settings _(moves the app and all its data to the Trash in one dated folder)_
 - 🏷️ Version and build always visible _(top bar and About)_
+
+## Screenshots 📸
+
+| Edit a command                                                   | Run details                                                                  |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| ![Edit view with the script editor](./docs/screenshots/edit.png) | ![One run with its output and script](./docs/screenshots/history-detail.png) |
+
+| History                                                   | Settings                                                                    |
+| --------------------------------------------------------- | --------------------------------------------------------------------------- |
+| ![History of recent runs](./docs/screenshots/history.png) | ![Settings with Data, Uninstall and About](./docs/screenshots/settings.png) |
 
 ## Requirements 💻
 

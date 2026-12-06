@@ -2,7 +2,7 @@
   "private": true,
   "name": "do-your-job",
   "description": "Runs your saved commands from the macOS menu bar.",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "license": "MIT",
   "author": {
     "name": "Piotr Kowalski",

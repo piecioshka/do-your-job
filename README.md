@@ -10,7 +10,7 @@ Save the commands you run again and again, then start them from the tray icon wi
 
 <!-- prettier-ignore-start -->
 [![github-ci](https://github.com/piecioshka/do-your-job/actions/workflows/ci.yml/badge.svg)](https://github.com/piecioshka/do-your-job/actions/workflows/ci.yml)
-![version](https://img.shields.io/badge/version-0.1.0-orange.svg)
+![version](https://img.shields.io/badge/version-1.0.0-orange.svg)
 [![Platforms](https://img.shields.io/badge/platforms-macOS-lightgrey?logo=apple)](#requirements-)
 [![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://piecioshka.mit-license.org)

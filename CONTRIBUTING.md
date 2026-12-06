@@ -47,13 +47,17 @@ The code is split in three layers, and a file's suffix says which one it belongs
 | `scripts/install-app.sh`        | Builds and installs the app into `/Applications`                                        |
 | `electron-builder.json5`        | Packaging config (ad hoc signing)                                                       |
 
+## Default commands
+
+A first launch (no `commands.json` yet) seeds the list from `src/helpers/default-commands.helper.js`: sleep lock status, prevent and allow sleep, keep awake for 1 hour, lock screen, battery status, IP addresses and flush DNS cache. The seed runs only once, so a list the user emptied stays empty.
+
 ## How a command runs
 
 - The script is written to a temp file (mode 600, in `$TMPDIR/do-your-job`) and the interpreter runs that file; the file is deleted afterwards. Files older than the app start are removed on startup. The working directory is the user's home and stdin is closed (`/dev/null`).
 - A packaged GUI app starts with launchd's minimal `PATH`, so the environment of the user's login shell (`$SHELL -l -c`, 10 s timeout) is laid over the app's own (launchd variables such as `SSH_AUTH_SOCK` stay). A successful read is cached; when it fails, the run gets the app env with a fixed Homebrew-first `PATH` and the next run tries again.
 - stdout and stderr are collected up to 1 MB each; the rest is dropped and the history shows `[output truncated]`.
 - The same command cannot run twice at once; different commands run in parallel. There is no timeout.
-- When a run ends, the app saves a history entry (metadata in `history.json`, stdout and stderr in `runs/<id>.*`, only the last 50 runs are kept) and shows a notification.
+- When a run ends, the app saves a history entry (metadata in `history.json`, stdout and stderr in `runs/<id>.*`, only the last 50 runs are kept) and shows a notification: a successful run shows only its last output line, any other result leads with its status (failed, stopped, signal).
 
 ### Run as administrator
 
@@ -94,4 +98,4 @@ Uninstall only works in the packaged app: a development run disables the button 
 
 ## Screenshots
 
-`npm run screenshots` regenerates `docs/screenshots/<view>.png` (Commands, Edit, History, run details, Settings) without showing a window. The app runs with `APP_HEADLESS=1` and an isolated data folder in `tmp/screenshots-data`, filled with made-up commands, runs and output. The script loads before `index.js` (`NODE_OPTIONS=--require`) and stubs the IPC handlers that would show real paths, the real build or the real login item. Run it after every UI change and commit the new images.
+`npm run screenshots` regenerates `docs/screenshots/<view>.png` (Commands, Edit, History, run details, Settings) without showing a window. The app runs with `APP_HEADLESS=1` and an isolated data folder in `tmp/screenshots-data`, filled with made-up commands, runs and output. The script loads before `index.js` (`NODE_OPTIONS=--require`) and stubs the IPC handlers that would show real paths, the real build or the real login item. The window renders at 2x (`--force-device-scale-factor=2`) with scrollbars hidden, so the images look the same on any display and pointer. Run it after every UI change and commit the new images.

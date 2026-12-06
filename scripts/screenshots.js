@@ -188,6 +188,7 @@ async function shoot() {
   if (window.webContents.isLoading()) {
     await new Promise((resolve) => window.webContents.once("did-finish-load", resolve));
   }
+  await window.webContents.insertCSS("::-webkit-scrollbar { display: none; }");
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
   for (const shot of SHOTS) await capture(window, shot);
   app.exit(0);
@@ -209,6 +210,7 @@ if (process.versions.electron) {
   const electron = require("electron");
   const env = { ...process.env, APP_HEADLESS: "1", APP_DATA_DIR: DATA_DIR, NODE_OPTIONS: `--require ${__filename}` };
   delete env.ELECTRON_RUN_AS_NODE;
-  const result = spawnSync(electron, [ROOT], { env, stdio: "inherit" });
+  // Retina scale and no classic scrollbars, whatever display and pointer this Mac has.
+  const result = spawnSync(electron, ["--force-device-scale-factor=2", ROOT], { env, stdio: "inherit" });
   process.exit(result.status ?? 1);
 }

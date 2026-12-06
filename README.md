@@ -28,10 +28,11 @@ Save the commands you run again and again, then start them from the tray icon wi
 - 🔐 Run as administrator _(the native macOS password dialog, the password is never stored)_
 - 🛑 Stop a running command from the tray _(also admin ones, with one more password prompt)_
 - 🧭 Your login shell's `PATH` _(Homebrew tools work, even though the app starts without it)_
-- 🔔 Notification when a run ends _(name, result and the last line of output)_
+- 🔔 Notification when a run ends _(the last line of output, the result first when it did not succeed)_
 - 📜 History of the last 50 runs _(full stdout and stderr, exit code, duration and the script as it ran)_
 - 🔎 History of one command straight from the command list
 - 🧹 Clear history _(every run, or only the runs of one command, after a confirmation)_
+- 🌱 Ready to use on first launch _(sample commands: sleep lock, keep awake, lock screen, battery, IP addresses, DNS flush)_
 - ✏️ Add, edit, duplicate, reorder and delete commands in a window _(no config files)_
 - 📦 Export all commands to a zip file and import them back _(move them to another Mac)_
 - 🚀 Open at login _(on by default)_

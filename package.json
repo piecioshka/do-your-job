@@ -34,7 +34,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git@github.com:piecioshka/do-your-job.git"
+    "url": "git+https://github.com/piecioshka/do-your-job.git"
   },
-  "main": "index.js"
+  "main": "index.js",
+  "engines": {
+    "node": ">=22"
+  }
 }

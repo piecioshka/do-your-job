@@ -18,6 +18,8 @@ Save the commands you run again and again, then start them from the tray icon wi
 
 </div>
 
+![Do Your Job: run your saved commands from the macOS menu bar](docs/banner.png)
+
 ![Commands view with saved commands, their runtimes and the admin badge](./docs/screenshots/commands.png)
 
 ## Features ✨
